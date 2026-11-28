@@ -8,7 +8,7 @@ client = OpenAI(
 )
 
 
-def generate_response(messages, model_name):
+def generate_response(messages, model_name, temperature=0.7):
 
     start_time = time.perf_counter()
 
@@ -22,7 +22,7 @@ def generate_response(messages, model_name):
     stream = client.chat.completions.create(
         model=model_name,
         messages=messages,
-        temperature=0.7,
+        temperature=temperature,
         stream=True,
         stream_options={"include_usage": True}
     )
