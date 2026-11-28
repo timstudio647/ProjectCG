@@ -59,7 +59,6 @@ while True:
 
 
 
-#test input: 
-# hi, introduce yourself!
-# hi, ask me a silly question
-# hi, I have a story here: Three logicians walk into a bar. The bartender looks up and asks, "Do you all want a beer?" The first logician thinks for a moment and says, "I don't know." The second logician also thinks for a moment and says, "I don't know." The third logician smiles confidently and says, "Yes!"
+#Conflict: system prompt update relies on specific prefixes,
+#  unable to understand semantics independently, 
+#  unable to edit old prompt
