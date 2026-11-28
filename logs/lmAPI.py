@@ -1,33 +1,49 @@
 from openai import OpenAI
+import time
+import subprocess
+from llmClient import *
 
 client = OpenAI(
     base_url="http://127.0.0.1:1234/v1",
     api_key="lm-studio",
 )
 
-models = client.models.list()
 model_id = "google/gemma-4-12b-qat"
 
-stream = client.chat.completions.create(
-    model=model_id,
-    messages=[
-        {"role": "user", "content": "hey! hows your day"}
-    ],
-    temperature=0.75,
-    stream=True,
-)
+messages = []
 
-for chunk in stream:
-    content = chunk.choices[0].delta.content
-    if content:
-        print(content, end="", flush=True)
+while True:
+    userMsg = input("User: ")
+
+    if userMsg == "quit":
+        break
+
+    if userMsg == "eject":
+        eject_model(model_id)
+        break
+
+    if userMsg == "context":
+        print("\n",messages,"\n---------------------------------------------")
+        continue
+
+
+    messages.append({
+        "role": "user",
+        "content": userMsg
+    })
+
+    response = generate_response(messages, model_id)
+    
+
+    messages.append({
+        "role": "assistant",
+        "content": response
+    })
 
 
 
 
-
-***
-Current issues:
-  1. The model takes way too long to start responding
-  2. The model in this api does not have memory available
-***
+#test input: 
+# hi, introduce yourself!
+# hi, ask me a silly question
+# hi, I have a story here: Three logicians walk into a bar. The bartender looks up and asks, "Do you all want a beer?" The first logician thinks for a moment and says, "I don't know." The second logician also thinks for a moment and says, "I don't know." The third logician smiles confidently and says, "Yes!"
