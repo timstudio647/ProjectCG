@@ -19,67 +19,14 @@ Architectural Concept:
 
 Progress:26/11/29
   1.The model now can automatically distinguish which information is related to user's name and decide whether to update its memory
-  2.The model now can automatically discard old memories
+  2.The application automatically evicts old conversation turns using a rolling history window.
 
 Conflict:
   1.Now the model can only restores the user's name and its character setting as the pinned memory
   2.Important but old memory will still be discarded
 
 
-Test data:
-  Hardware: RTX 5070Ti Laptop(140w)
-  Comparison Items: qwen2.5-0.5b-instruct vs google/gemma-4-12b-qat(Thinking disabled)
-    Trial 1: hi, introduce yourself!
-      qwen2.5-0.5b-instruct: 
-        TTFT: 0.162 s
-        TTFA: 0.162 s
-        Prompt Tokens: 34
-        Completion Tokens: 55
-        Total Tokens: 89
-        Estimated Speed: 269.00 tokens/s
-        Total Time: 0.368 s
-      google/gemma-4-12b-qat:
-        TTFT: 0.096 s
-        TTFA: 0.096 s
-        Prompt Tokens: 18
-        Completion Tokens: 123
-        Total Tokens: 141
-        Estimated Speed: 62.58 tokens/s
-        Total Time: 2.063 s
-    Trial 2: hi, ask me a silly question
-      qwen2.5-0.5b-instruct: 
-        TTFT: 0.037 s
-        TTFA: 0.037 s
-        Prompt Tokens: 36
-        Completion Tokens: 13
-        Total Tokens: 49
-        Estimated Speed: 373.67 tokens/s
-        Total Time: 0.073 s
-      google/gemma-4-12b-qat:
-        TTFT: 0.258 s
-        TTFA: 0.258 s
-        Prompt Tokens: 20
-        Completion Tokens: 42
-        Total Tokens: 62
-        Estimated Speed: 68.88 tokens/s
-        Total Time: 0.871 s
-    Trial 3: hi, I have a story here: Three logicians walk into a bar. The bartender looks up and asks, "Do you all want a beer?" The first logician thinks for a moment and says, "I don't                 know." The second logician also thinks for a moment and says, "I don't know." The third logician smiles confidently and says, "Yes!"
-      qwen2.5-0.5b-instruct: 
-        TTFT: 0.064 s
-        TTFA: 0.064 s
-        Prompt Tokens: 107
-        Completion Tokens: 337
-        Total Tokens: 444
-        Estimated Speed: 389.78 tokens/s
-        Total Time: 0.930 s
-      google/gemma-4-12b-qat:
-        TTFT: 0.328 s
-        TTFA: 0.328 s
-        Prompt Tokens: 93
-        Completion Tokens: 549
-        Total Tokens: 642
-        Estimated Speed: 70.15 tokens/s
-        Total Time: 8.154 s
+
 
 
 
