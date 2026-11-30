@@ -17,6 +17,14 @@ Conflict:26/11/25
 Next step: context manager
 Architectural Concept:
 
+Progress:26/11/29
+  1.The model now can automatically distinguish which information is related to user's name and decide whether to update its memory
+  2.The model now can automatically discard old memories
+
+Conflict:
+  1.Now the model can only restores the user's name and its character setting as the pinned memory
+  2.Important but old memory will still be discarded
+
 
 Test data:
   Hardware: RTX 5070Ti Laptop(140w)
