@@ -1,5 +1,7 @@
+from functools import partial
 from pathlib import Path
 
+import lmstudio as lms
 from openai import OpenAIError
 
 from llmClient import client, eject_model, generate_response
@@ -7,6 +9,8 @@ from memory_manager import MemoryManager
 
 
 MEMORY_PATH = Path(__file__).resolve().parent / "database" / "memory.json"
+MAX_OUTPUT_TOKENS = 1024
+CONTEXT_BUFFER_TOKENS = 32
 
 
 def chat_loop(memory, model_id):
@@ -25,21 +29,58 @@ def chat_loop(memory, model_id):
         if not user_text:
             continue
 
-        response = generate_response(memory.chat_messages(user_text), model_id)
+        try:
+            model = lms.llm(model_id)
+            context_limit = model.get_context_length()
+            output_limit = min(MAX_OUTPUT_TOKENS, max(1, context_limit // 4))
+            prompt_budget = context_limit - output_limit - CONTEXT_BUFFER_TOKENS
+            count_tokens = partial(count_prompt_tokens, model)
+            messages, used_tokens, dropped = memory.fit_chat(
+                user_text, count_tokens, prompt_budget
+            )
+        except Exception as error:
+            print(f"[Token budget] {error}")
+            continue
+
+        print(
+            f"[Token budget] Input {used_tokens}/{prompt_budget} | "
+            f"Context {context_limit} | Output reserved {output_limit} | "
+            f"Oldest turns omitted {dropped}"
+        )
+        try:
+            response = generate_response(messages, model_id, max_tokens=output_limit)
+        except OpenAIError as error:
+            print(f"[Chat] {error}")
+            continue
         if not response.strip():
             continue
 
+        memory.discard_oldest(dropped)
         try:
-            memory.extract_and_apply(user_text)
-        except (OpenAIError, ValueError) as error:
+            memory.extract_and_apply(
+                user_text,
+                count_tokens=count_tokens,
+                prompt_budget=prompt_budget,
+                max_tokens=output_limit,
+            )
+        except (OpenAIError, RuntimeError, ValueError) as error:
             print(f"[Memory] {error}")
         memory.record_turn(user_text, response)
 
 
+def count_prompt_tokens(model, messages):
+    try:
+        prompt = model.apply_prompt_template(lms.Chat.from_history({"messages": messages}))
+        return len(model.tokenize(prompt))
+    except Exception as error:
+        raise RuntimeError(f"LM Studio could not count prompt tokens: {error}") from error
+
+
 def main():
     model_id = "google/gemma-4-12b-qat"
-    persona = "你是一只傲娇猫娘。说话自然，偶尔嘴硬。"
+    persona = "你是一个部署在我电脑上的ai，要配合我完成一些实验。"
     memory = MemoryManager(persona, client, model_id)
+    lms.configure_default_client(client.base_url.netloc.decode("ascii"))
 
     try:
         memory.load(MEMORY_PATH)

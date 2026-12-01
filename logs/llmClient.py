@@ -8,7 +8,7 @@ client = OpenAI(
 )
 
 
-def generate_response(messages, model_name, temperature=0.7):
+def generate_response(messages, model_name, temperature=0.7, *, max_tokens=None):
 
     start_time = time.perf_counter()
 
@@ -19,12 +19,14 @@ def generate_response(messages, model_name, temperature=0.7):
     usage = None
     full_response = ""
 
+    options = {"max_tokens": max_tokens} if max_tokens is not None else {}
     stream = client.chat.completions.create(
         model=model_name,
         messages=messages,
         temperature=temperature,
         stream=True,
-        stream_options={"include_usage": True}
+        stream_options={"include_usage": True},
+        **options,
     )
 
     print("AI: ", end="", flush=True)
