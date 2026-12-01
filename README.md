@@ -28,7 +28,8 @@ Conflict:
   2.Important but old memory will still be discarded
 
 Progress:26/11/30
-  1.The application will automatically save the most recent five rounds of dialogue and pinned memories
+  1.The application dynamically manages conversation history according to the loaded model's context length and token budget, 
+  and persists active memory across sessions.
 
 
 
