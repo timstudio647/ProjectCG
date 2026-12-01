@@ -27,6 +27,9 @@ Conflict:
   1.Now the model can only restores the user's name and its character setting as the pinned memory
   2.Important but old memory will still be discarded
 
+Progress:26/11/30
+  1.The application will automatically save the most recent five rounds of dialogue and pinned memories
+
 
 
 
