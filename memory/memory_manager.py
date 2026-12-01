@@ -1,5 +1,7 @@
 import json
 from collections import deque
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 
 EXTRACTION_PROMPT = """
@@ -61,6 +63,59 @@ class MemoryManager:
 
     def record_turn(self, user_text, assistant_text):
         self._history.append((user_text, assistant_text))
+
+    def load(self, path):
+        try:
+            with path.open(encoding="utf-8") as file:
+                state = json.load(file)
+        except FileNotFoundError:
+            self.save(path)
+            return
+
+        if not isinstance(state, dict) or set(state) != {"preferred_name", "history"}:
+            raise ValueError("Invalid memory file format")
+
+        name = state["preferred_name"]
+        if name is not None and (
+            not isinstance(name, str) or not name.strip() or not name.isprintable()
+        ):
+            raise ValueError("Invalid preferred name in memory file")
+
+        history = state["history"]
+        if not isinstance(history, list):
+            raise ValueError("Invalid history in memory file")
+        for turn in history:
+            if (
+                not isinstance(turn, list)
+                or len(turn) != 2
+                or not all(isinstance(message, str) for message in turn)
+            ):
+                raise ValueError("Invalid chat turn in memory file")
+
+        self._preferred_name = name
+        self._history = deque((tuple(turn) for turn in history), maxlen=self._history.maxlen)
+
+    def save(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        state = {
+            "preferred_name": self._preferred_name,
+            "history": list(self._history),
+        }
+
+        temporary_path = None
+        try:
+            with NamedTemporaryFile(
+                mode="w", encoding="utf-8", dir=path.parent, delete=False
+            ) as file:
+                temporary_path = Path(file.name)
+                json.dump(state, file, ensure_ascii=False, indent=2)
+                file.write("\n")
+
+            # The temporary file must be closed before replacement on Windows.
+            temporary_path.replace(path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
 
     def extract_and_apply(self, user_text):
         """Extract a proposed name using the history before this turn."""
