@@ -34,7 +34,7 @@ NAME_UPDATE_FORMAT = {
 class MemoryManager:
     """Maintain rolling chat history and render pinned profile data."""
 
-    def __init__(self, persona, client, model_id, history_turns=5):
+    def __init__(self, persona, client, model_id, history_turns=None):
         self._persona = persona
         self._client = client
         self._model_id = model_id
@@ -63,6 +63,25 @@ class MemoryManager:
 
     def record_turn(self, user_text, assistant_text):
         self._history.append((user_text, assistant_text))
+
+    def fit_chat(self, user_text, count_tokens, prompt_budget):
+        """Build a fitting request without changing the stored history."""
+        messages = self.chat_messages(user_text)
+        system_message = messages[0]
+        for dropped in range(len(self._history) + 1):
+            candidate = [system_message, *messages[1 + 2 * dropped:]]
+            used = count_tokens(candidate)
+            if used <= prompt_budget:
+                return candidate, used, dropped
+
+        raise ValueError(
+            f"System prompt and current message use {used} tokens, "
+            f"exceeding the {prompt_budget}-token input budget. Shorten the message."
+        )
+
+    def discard_oldest(self, turn_count):
+        for _ in range(turn_count):
+            self._history.popleft()
 
     def load(self, path):
         try:
@@ -117,7 +136,9 @@ class MemoryManager:
             if temporary_path is not None:
                 temporary_path.unlink(missing_ok=True)
 
-    def extract_and_apply(self, user_text):
+    def extract_and_apply(
+        self, user_text, *, count_tokens=None, prompt_budget=None, max_tokens=None
+    ):
         """Extract a proposed name using the history before this turn."""
         context = {
             "current_user_message": user_text,
@@ -126,15 +147,25 @@ class MemoryManager:
                 for user, assistant in list(self._history)[-2:]
             ],
         }
-        result = self._client.chat.completions.create(
-            model=self._model_id,
-            messages=[
+        while True:
+            messages = [
                 {"role": "system", "content": EXTRACTION_PROMPT},
                 {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
-            ],
+            ]
+            if count_tokens is None or count_tokens(messages) <= prompt_budget:
+                break
+            if not context["recent_turns"]:
+                raise ValueError("Current message is too long for memory extraction")
+            context["recent_turns"].pop(0)
+
+        options = {"max_tokens": max_tokens} if max_tokens is not None else {}
+        result = self._client.chat.completions.create(
+            model=self._model_id,
+            messages=messages,
             response_format=NAME_UPDATE_FORMAT,
             temperature=0,
             stream=False,
+            **options,
         )
 
         if not result.choices or result.choices[0].finish_reason != "stop":
