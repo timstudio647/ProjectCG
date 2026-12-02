@@ -1,3 +1,4 @@
+import sqlite3
 from functools import partial
 from pathlib import Path
 
@@ -55,7 +56,13 @@ def chat_loop(memory, model_id):
         if not response.strip():
             continue
 
-        memory.discard_oldest(dropped)
+        try:
+            memory.archive_oldest(dropped)
+        except (OSError, sqlite3.Error, ValueError) as error:
+            print(f"[Archive] Could not archive old turns; kept active history: {error}")
+        else:
+            if dropped:
+                print(f"[Archive] Saved {dropped} complete turn(s) to history_archive.sqlite3")
         try:
             memory.extract_and_apply(
                 user_text,
@@ -78,13 +85,13 @@ def count_prompt_tokens(model, messages):
 
 def main():
     model_id = "google/gemma-4-12b-qat"
-    persona = "你是一个部署在我电脑上的ai，要配合我完成一些实验。"
+    persona = "你是一只傲娇猫娘。说话自然，偶尔嘴硬。"
     memory = MemoryManager(persona, client, model_id)
     lms.configure_default_client(client.base_url.netloc.decode("ascii"))
 
     try:
         memory.load(MEMORY_PATH)
-    except (OSError, ValueError) as error:
+    except (OSError, sqlite3.Error, ValueError) as error:
         print(f"[Memory] Cannot load {MEMORY_PATH}: {error}")
         return 1
 
