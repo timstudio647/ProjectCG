@@ -1,0 +1,13 @@
+Completion Tokens: 733
+Total Tokens: 4279
+Context length: 5120
+oldest prompt: {'role': 'user', 'content': '不过，既然今天给你加餐，今晚的盘子你可得帮我刷'}
+context omitted: 0
+history_archive.sqlite3: None
+
+Completion Tokens: 768
+Total Tokens: 4541
+Context length: 5120
+oldest prompt: {'role': 'user', 'content': '你怎么这么懒啊，这样，你擦一个盘子再额外给你一条鱼'}
+context omitted: 1
+history_archive.sqlite3: '不过，既然今天给你加餐，今晚的盘子你可得帮我刷'
