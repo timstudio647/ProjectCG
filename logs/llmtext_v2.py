@@ -5,8 +5,8 @@ from pathlib import Path
 import lmstudio as lms
 from openai import OpenAIError
 
-from llmClient import client, eject_model, generate_response
-from memory_manager import MemoryManager
+from logs.llmClient import client, eject_model, generate_response
+from memory.memory_manager import MemoryManager
 
 
 MEMORY_PATH = Path(__file__).resolve().parent / "database" / "memory.json"
