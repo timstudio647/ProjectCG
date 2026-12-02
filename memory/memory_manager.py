@@ -1,5 +1,8 @@
 import json
+import sqlite3
 from collections import deque
+from contextlib import closing
+from itertools import islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -34,12 +37,14 @@ NAME_UPDATE_FORMAT = {
 class MemoryManager:
     """Maintain rolling chat history and render pinned profile data."""
 
-    def __init__(self, persona, client, model_id, history_turns=None):
+    def __init__(self, persona, client, model_id):
         self._persona = persona
         self._client = client
         self._model_id = model_id
         self._preferred_name = None
-        self._history = deque(maxlen=history_turns)
+        self._history = deque()
+        self._history_start = 1
+        self._archive_path = None
 
     @property
     def system_prompt(self):
@@ -79,20 +84,59 @@ class MemoryManager:
             f"exceeding the {prompt_budget}-token input budget. Shorten the message."
         )
 
-    def discard_oldest(self, turn_count):
+    def archive_oldest(self, turn_count):
+        if not 0 <= turn_count <= len(self._history):
+            raise ValueError("Invalid number of turns to archive")
+        if not turn_count:
+            return
+        if self._archive_path is None:
+            raise ValueError("Load the memory file before archiving turns")
+
+        rows = [
+            (turn_id, user, assistant)
+            for turn_id, (user, assistant) in enumerate(
+                islice(self._history, turn_count), start=self._history_start
+            )
+        ]
+        with closing(sqlite3.connect(self._archive_path)) as database, database:
+            database.executemany(
+                "INSERT INTO archived_turns VALUES (?, ?, ?) "
+                "ON CONFLICT(turn_id) DO NOTHING",
+                rows,
+            )
+            if self._archived_range(database, rows[0][0], rows[-1][0]) != rows:
+                raise ValueError("Archive already contains different turns for these IDs")
+
         for _ in range(turn_count):
             self._history.popleft()
+        self._history_start += turn_count
+
+    @staticmethod
+    def _archived_range(database, first, last):
+        return database.execute(
+            "SELECT turn_id, user_text, assistant_text FROM archived_turns "
+            "WHERE turn_id BETWEEN ? AND ? ORDER BY turn_id",
+            (first, last),
+        ).fetchall()
 
     def load(self, path):
+        new_snapshot = False
         try:
             with path.open(encoding="utf-8") as file:
                 state = json.load(file)
         except FileNotFoundError:
-            self.save(path)
-            return
+            state = {"preferred_name": None, "history": []}
+            new_snapshot = True
 
-        if not isinstance(state, dict) or set(state) != {"preferred_name", "history"}:
+        if not isinstance(state, dict) or set(state) not in (
+            {"preferred_name", "history"},
+            {"preferred_name", "history", "history_start"},
+        ):
             raise ValueError("Invalid memory file format")
+
+        history_start = state.get("history_start", 1)
+        if type(history_start) is not int or history_start < 1:
+            raise ValueError("Invalid history start in memory file")
 
         name = state["preferred_name"]
         if name is not None and (
@@ -111,14 +155,45 @@ class MemoryManager:
             ):
                 raise ValueError("Invalid chat turn in memory file")
 
+        archive_path = path.with_name("history_archive.sqlite3")
+        archive_path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(archive_path)) as database, database:
+            database.execute(
+                "CREATE TABLE IF NOT EXISTS archived_turns ("
+                "turn_id INTEGER PRIMARY KEY, user_text TEXT NOT NULL, "
+                "assistant_text TEXT NOT NULL)"
+            )
+            archived_through = database.execute(
+                "SELECT COALESCE(MAX(turn_id), 0) FROM archived_turns"
+            ).fetchone()[0]
+
+            # A crash can leave the JSON snapshot behind a committed archive.
+            overlap = min(len(history), max(0, archived_through - history_start + 1))
+            if overlap:
+                expected = [
+                    (turn_id, user, assistant)
+                    for turn_id, (user, assistant) in enumerate(
+                        history[:overlap], start=history_start
+                    )
+                ]
+                if self._archived_range(
+                    database, history_start, history_start + overlap - 1
+                ) != expected:
+                    raise ValueError("Active memory and archive disagree about saved turns")
+
         self._preferred_name = name
-        self._history = deque((tuple(turn) for turn in history), maxlen=self._history.maxlen)
+        self._history = deque(tuple(turn) for turn in history[overlap:])
+        self._history_start = max(history_start, archived_through + 1)
+        self._archive_path = archive_path
+        if new_snapshot:
+            self.save(path)
 
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         state = {
             "preferred_name": self._preferred_name,
             "history": list(self._history),
+            "history_start": self._history_start,
         }
 
         temporary_path = None
