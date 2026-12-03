@@ -2,6 +2,7 @@ import json
 import sqlite3
 from collections import deque
 from contextlib import closing
+from datetime import datetime, timezone
 from itertools import islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -34,6 +35,18 @@ NAME_UPDATE_FORMAT = {
 }
 
 
+def parse_timestamp(value):
+    """Read a UTC timestamp; legacy records can have an unknown time."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Invalid recorded_at timestamp")
+    timestamp = datetime.fromisoformat(value)
+    if timestamp.utcoffset() is None:
+        raise ValueError("recorded_at must include a timezone")
+    return timestamp.astimezone(timezone.utc)
+
+
 class MemoryManager:
     """Maintain rolling chat history and render pinned profile data."""
 
@@ -45,18 +58,48 @@ class MemoryManager:
         self._history = deque()
         self._history_start = 1
         self._archive_path = None
+        self._last_recorded_at = None
 
     @property
     def system_prompt(self):
-        if self._preferred_name is None:
-            return self._persona
+        return self._system_prompt_at(datetime.now(timezone.utc))
 
-        name = json.dumps(self._preferred_name, ensure_ascii=False)
-        return f"{self._persona}\n用户希望被称呼为 {name}。"
+    def _system_prompt_at(self, now):
+        prompt = self._persona
+        if self._preferred_name is not None:
+            name = json.dumps(self._preferred_name, ensure_ascii=False)
+            prompt += f"\n用户希望被称呼为 {name}。"
 
-    def chat_messages(self, user_text=None):
-        messages = [{"role": "system", "content": self.system_prompt}]
-        for user, assistant in self._history:
+        local_now = now.astimezone().isoformat(sep=" ", timespec="seconds")
+        prompt += f"\n\n[时间信息]\n当前系统时间：{local_now}"
+
+        if self._last_recorded_at is None:
+            previous = "未知（旧对话没有时间戳）" if (
+                self._history or self._history_start > 1
+            ) else "首次对话（无上次记录）"
+            return f"{prompt}\n距离上次收到用户消息：{previous}"
+
+        previous = self._last_recorded_at.astimezone().isoformat(
+            sep=" ", timespec="seconds"
+        )
+        elapsed = (now - self._last_recorded_at).total_seconds()
+        if elapsed < 0:
+            interval = "未知（当前系统时间早于上次记录）"
+        else:
+            days, remainder = divmod(int(elapsed), 86400)
+            hours, remainder = divmod(remainder, 3600)
+            minutes, seconds = divmod(remainder, 60)
+            interval = f"{days}天{hours}小时{minutes}分钟{seconds}秒"
+
+        return (
+            f"{prompt}\n上次收到用户消息：{previous}"
+            f"\n距离上次收到用户消息：{interval}"
+        )
+
+    def chat_messages(self, user_text=None, *, now=None):
+        now = now if now is not None else datetime.now(timezone.utc)
+        messages = [{"role": "system", "content": self._system_prompt_at(now)}]
+        for user, assistant, _ in self._history:
             messages.extend([
                 {"role": "user", "content": user},
                 {"role": "assistant", "content": assistant},
@@ -66,12 +109,19 @@ class MemoryManager:
             messages.append({"role": "user", "content": user_text})
         return messages
 
-    def record_turn(self, user_text, assistant_text):
-        self._history.append((user_text, assistant_text))
+    def record_turn(self, user_text, assistant_text, *, recorded_at=None):
+        timestamp = recorded_at if recorded_at is not None else datetime.now(timezone.utc)
+        if timestamp.utcoffset() is None:
+            raise ValueError("recorded_at must include a timezone")
+        timestamp = timestamp.astimezone(timezone.utc)
+        self._history.append(
+            (user_text, assistant_text, timestamp.isoformat(timespec="microseconds"))
+        )
+        self._last_recorded_at = timestamp
 
-    def fit_chat(self, user_text, count_tokens, prompt_budget):
+    def fit_chat(self, user_text, count_tokens, prompt_budget, *, now=None):
         """Build a fitting request without changing the stored history."""
-        messages = self.chat_messages(user_text)
+        messages = self.chat_messages(user_text, now=now)
         system_message = messages[0]
         for dropped in range(len(self._history) + 1):
             candidate = [system_message, *messages[1 + 2 * dropped:]]
@@ -93,14 +143,15 @@ class MemoryManager:
             raise ValueError("Load the memory file before archiving turns")
 
         rows = [
-            (turn_id, user, assistant)
-            for turn_id, (user, assistant) in enumerate(
+            (turn_id, user, assistant, recorded_at)
+            for turn_id, (user, assistant, recorded_at) in enumerate(
                 islice(self._history, turn_count), start=self._history_start
             )
         ]
         with closing(sqlite3.connect(self._archive_path)) as database, database:
             database.executemany(
-                "INSERT INTO archived_turns VALUES (?, ?, ?) "
+                "INSERT INTO archived_turns (turn_id, user_text, assistant_text, recorded_at) "
+                "VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(turn_id) DO NOTHING",
                 rows,
             )
@@ -114,7 +165,7 @@ class MemoryManager:
     @staticmethod
     def _archived_range(database, first, last):
         return database.execute(
-            "SELECT turn_id, user_text, assistant_text FROM archived_turns "
+            "SELECT turn_id, user_text, assistant_text, recorded_at FROM archived_turns "
             "WHERE turn_id BETWEEN ? AND ? ORDER BY turn_id",
             (first, last),
         ).fetchall()
@@ -147,13 +198,18 @@ class MemoryManager:
         history = state["history"]
         if not isinstance(history, list):
             raise ValueError("Invalid history in memory file")
+        normalized_history = []
         for turn in history:
             if (
                 not isinstance(turn, list)
-                or len(turn) != 2
-                or not all(isinstance(message, str) for message in turn)
+                or len(turn) not in (2, 3)
+                or not all(isinstance(message, str) for message in turn[:2])
             ):
                 raise ValueError("Invalid chat turn in memory file")
+            timestamp = parse_timestamp(turn[2]) if len(turn) == 3 else None
+            recorded_at = timestamp.isoformat(timespec="microseconds") if timestamp else None
+            normalized_history.append((turn[0], turn[1], recorded_at))
+        history = normalized_history
 
         archive_path = path.with_name("history_archive.sqlite3")
         archive_path.parent.mkdir(parents=True, exist_ok=True)
@@ -161,18 +217,25 @@ class MemoryManager:
             database.execute(
                 "CREATE TABLE IF NOT EXISTS archived_turns ("
                 "turn_id INTEGER PRIMARY KEY, user_text TEXT NOT NULL, "
-                "assistant_text TEXT NOT NULL)"
+                "assistant_text TEXT NOT NULL, recorded_at TEXT)"
             )
-            archived_through = database.execute(
-                "SELECT COALESCE(MAX(turn_id), 0) FROM archived_turns"
-            ).fetchone()[0]
+            columns = {column[1] for column in database.execute("PRAGMA table_info(archived_turns)")}
+            if "recorded_at" not in columns:
+                database.execute("ALTER TABLE archived_turns ADD COLUMN recorded_at TEXT")
+            database.execute(
+                "CREATE INDEX IF NOT EXISTS idx_archived_turns_recorded_at "
+                "ON archived_turns (recorded_at)"
+            )
+            archived_through, archived_timestamp = database.execute(
+                "SELECT turn_id, recorded_at FROM archived_turns ORDER BY turn_id DESC LIMIT 1"
+            ).fetchone() or (0, None)
 
             # A crash can leave the JSON snapshot behind a committed archive.
             overlap = min(len(history), max(0, archived_through - history_start + 1))
             if overlap:
                 expected = [
-                    (turn_id, user, assistant)
-                    for turn_id, (user, assistant) in enumerate(
+                    (turn_id, user, assistant, recorded_at)
+                    for turn_id, (user, assistant, recorded_at) in enumerate(
                         history[:overlap], start=history_start
                     )
                 ]
@@ -185,6 +248,8 @@ class MemoryManager:
         self._history = deque(tuple(turn) for turn in history[overlap:])
         self._history_start = max(history_start, archived_through + 1)
         self._archive_path = archive_path
+        latest_timestamp = self._history[-1][2] if self._history else archived_timestamp
+        self._last_recorded_at = parse_timestamp(latest_timestamp)
         if new_snapshot:
             self.save(path)
 
@@ -219,7 +284,7 @@ class MemoryManager:
             "current_user_message": user_text,
             "recent_turns": [
                 {"user": user, "assistant": assistant}
-                for user, assistant in list(self._history)[-2:]
+                for user, assistant, _ in list(self._history)[-2:]
             ],
         }
         while True:
