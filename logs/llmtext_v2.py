@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime, timezone
 from functools import partial
 from pathlib import Path
 
@@ -30,6 +31,7 @@ def chat_loop(memory, model_id):
         if not user_text:
             continue
 
+        received_at = datetime.now(timezone.utc)
         try:
             model = lms.llm(model_id)
             context_limit = model.get_context_length()
@@ -37,7 +39,7 @@ def chat_loop(memory, model_id):
             prompt_budget = context_limit - output_limit - CONTEXT_BUFFER_TOKENS
             count_tokens = partial(count_prompt_tokens, model)
             messages, used_tokens, dropped = memory.fit_chat(
-                user_text, count_tokens, prompt_budget
+                user_text, count_tokens, prompt_budget, now=received_at
             )
         except Exception as error:
             print(f"[Token budget] {error}")
@@ -72,7 +74,7 @@ def chat_loop(memory, model_id):
             )
         except (OpenAIError, RuntimeError, ValueError) as error:
             print(f"[Memory] {error}")
-        memory.record_turn(user_text, response)
+        memory.record_turn(user_text, response, recorded_at=received_at)
 
 
 def count_prompt_tokens(model, messages):
