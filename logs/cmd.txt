@@ -1,0 +1,3 @@
+run application: & .\.venv\Scripts\python.exe -m logs.llmtext_v2
+check archived context: & .\.venv\Scripts\python.exe -m sqlite3 .\logs\database\history_archive.sqlite3 "SELECT turn_id, user_text, assistant_text FROM archived_turns ORDER BY turn_id DESC LIMIT 3;"
+check structured memory: python -m sqlite3 .\logs\database\structured_memory.sqlite3 "SELECT m.memory_id, m.content, m.recorded_at, GROUP_CONCAT(t.tag || '=' || t.relevance) FROM memories m JOIN memory_tags t ON m.memory_id=t.memory_id GROUP BY m.memory_id ORDER BY m.memory_id;"
