@@ -1,9 +1,13 @@
-
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+
+from memory.memory_schema import MAX_TAG_RELEVANCE
+
+
+SCHEMA_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -24,30 +28,61 @@ class MemoryDatabase:
             raise ValueError("Structured memory and the archive must be separate files")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as database, database:
-            database.executescript("""
+            database.execute("BEGIN IMMEDIATE")
+            version = database.execute("PRAGMA user_version").fetchone()[0]
+            if version not in (0, 1, SCHEMA_VERSION):
+                raise ValueError(f"Unsupported structured memory schema version: {version}")
+
+            database.execute("""
                 CREATE TABLE IF NOT EXISTS processed_turns (
                     turn_id INTEGER PRIMARY KEY,
                     processed_at TEXT NOT NULL
-                );
+                )
+            """)
+            database.execute("""
                 CREATE TABLE IF NOT EXISTS memories (
                     memory_id INTEGER PRIMARY KEY,
                     source_turn_id INTEGER NOT NULL REFERENCES processed_turns(turn_id),
                     content TEXT NOT NULL CHECK(length(trim(content)) > 0),
                     recorded_at TEXT,
                     consolidated_at TEXT NOT NULL
-                );
+                )
+            """)
+
+            has_legacy_tags = version < SCHEMA_VERSION and database.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'memory_tags'"
+            ).fetchone() is not None
+            if has_legacy_tags:
+                database.execute("ALTER TABLE memory_tags RENAME TO memory_tags_legacy")
+
+            database.execute(f"""
                 CREATE TABLE IF NOT EXISTS memory_tags (
                     memory_id INTEGER NOT NULL REFERENCES memories(memory_id),
                     tag TEXT NOT NULL,
                     relevance INTEGER NOT NULL CHECK(
-                        typeof(relevance) = 'integer' AND relevance BETWEEN 1 AND 5
+                        typeof(relevance) = 'integer' AND relevance BETWEEN 1 AND {MAX_TAG_RELEVANCE}
                     ),
                     PRIMARY KEY (memory_id, tag)
-                );
-                CREATE INDEX IF NOT EXISTS idx_memories_source ON memories(source_turn_id);
-                CREATE INDEX IF NOT EXISTS idx_memories_recorded_at ON memories(recorded_at);
-                CREATE INDEX IF NOT EXISTS idx_memory_tags_tag ON memory_tags(tag, relevance);
+                )
             """)
+            if has_legacy_tags:
+                # Preserve normalized relevance: old 1-5 scores become 2-10.
+                database.execute("""
+                    INSERT INTO memory_tags (memory_id, tag, relevance)
+                    SELECT memory_id, tag, relevance * 2 FROM memory_tags_legacy
+                """)
+                database.execute("DROP TABLE memory_tags_legacy")
+
+            database.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memories_source ON memories(source_turn_id)"
+            )
+            database.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memories_recorded_at ON memories(recorded_at)"
+            )
+            database.execute(
+                "CREATE INDEX IF NOT EXISTS idx_memory_tags_tag ON memory_tags(tag, relevance)"
+            )
+            database.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def _connect(self):
         database = sqlite3.connect(self.path, uri=True)
