@@ -110,6 +110,24 @@ class MemoryDatabase:
             ).fetchone()
         return ArchiveTurn(*row) if row is not None else None
 
+    def recent_memory_notes(self, before_turn_id, *, turn_window=4, limit=12):
+        """Read bounded prior notes to help Dreaming avoid local repetition."""
+        with closing(self._connect()) as database:
+            rows = database.execute(
+                """
+                SELECT source_turn_id, recorded_at, content
+                FROM memories
+                WHERE source_turn_id >= ? AND source_turn_id < ?
+                ORDER BY source_turn_id DESC, memory_id DESC
+                LIMIT ?
+                """,
+                (max(1, before_turn_id - turn_window), before_turn_id, limit),
+            ).fetchall()
+        return [
+            {"source_turn_id": turn_id, "recorded_at": recorded_at, "content": content}
+            for turn_id, recorded_at, content in reversed(rows)
+        ]
+
     def store_turn(self, turn, memory_points):
         """Commit every point and the processed marker in one transaction."""
         processed_at = datetime.now(timezone.utc).isoformat(timespec="microseconds")

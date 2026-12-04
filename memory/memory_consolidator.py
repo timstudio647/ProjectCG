@@ -45,23 +45,27 @@ class MemoryConsolidator:
         return processed, points_written, failed
 
     def _extract_turn(self, turn, count_tokens, prompt_budget, max_tokens):
-        messages = [
-            {"role": "system", "content": DREAM_PROMPT},
-            {
-                "role": "user",
-                "content": json.dumps({
-                    "recorded_at": turn.recorded_at,
-                    "user_text": turn.user_text,
-                    "assistant_text": turn.assistant_text,
-                }, ensure_ascii=False),
-            },
-        ]
-        used_tokens = count_tokens(messages)
-        if used_tokens > prompt_budget:
-            raise ValueError(
-                f"Archive turn uses {used_tokens} tokens; input budget is {prompt_budget}. "
-                "Load the model with a larger context length to retry."
-            )
+        context = {
+            "recorded_at": turn.recorded_at,
+            "user_text": turn.user_text,
+            "assistant_text": turn.assistant_text,
+            "recent_memory_notes": self.database.recent_memory_notes(turn.turn_id),
+        }
+        while True:
+            messages = [
+                {"role": "system", "content": DREAM_PROMPT},
+                {"role": "user", "content": json.dumps(context, ensure_ascii=False)},
+            ]
+            used_tokens = count_tokens(messages)
+            if used_tokens <= prompt_budget:
+                break
+            if not context["recent_memory_notes"]:
+                raise ValueError(
+                    f"Archive turn uses {used_tokens} tokens; input budget is {prompt_budget}. "
+                    "Load the model with a larger context length to retry."
+                )
+            # Keep the target turn intact; omit older reference notes first.
+            context["recent_memory_notes"].pop(0)
 
         response = self.client.chat.completions.create(
             model=self.model_id,
