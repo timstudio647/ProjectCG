@@ -7,6 +7,9 @@ from itertools import islice
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from memory.memory_consolidator import MemoryConsolidator
+from memory.memory_database import MemoryDatabase
+
 
 EXTRACTION_PROMPT = """
 你负责从对话中提取用户的首选称呼。输入是一个 JSON 对象。
@@ -59,6 +62,7 @@ class MemoryManager:
         self._history_start = 1
         self._archive_path = None
         self._last_recorded_at = None
+        self._consolidator = None
 
     @property
     def system_prompt(self):
@@ -250,8 +254,21 @@ class MemoryManager:
         self._archive_path = archive_path
         latest_timestamp = self._history[-1][2] if self._history else archived_timestamp
         self._last_recorded_at = parse_timestamp(latest_timestamp)
+        structured_database = MemoryDatabase(
+            path.with_name("structured_memory.sqlite3"), archive_path
+        )
+        self._consolidator = MemoryConsolidator(
+            structured_database, self._client, self._model_id
+        )
         if new_snapshot:
             self.save(path)
+
+    def dream(self, count_tokens, prompt_budget, max_tokens, *, limit=None):
+        if self._consolidator is None:
+            raise ValueError("Load the memory file before Dreaming")
+        return self._consolidator.run(
+            count_tokens, prompt_budget, max_tokens, limit=limit
+        )
 
     def save(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
