@@ -12,7 +12,32 @@ from memory.memory_manager import MemoryManager
 
 MEMORY_PATH = Path(__file__).resolve().parent / "database" / "memory.json"
 MAX_OUTPUT_TOKENS = 1024
+DREAM_MAX_OUTPUT_TOKENS = 2048
 CONTEXT_BUFFER_TOKENS = 32
+
+
+def run_dream(memory, model_id, command):
+    parts = command.split()
+    if len(parts) > 2:
+        raise ValueError("Usage: dream [positive number of turns]")
+    try:
+        limit = None if len(parts) == 1 else int(parts[1])
+    except ValueError as error:
+        raise ValueError("Usage: dream [positive number of turns]") from error
+    if limit is not None and limit < 1:
+        raise ValueError("Dream limit must be a positive integer")
+
+    model = lms.llm(model_id)
+    context_limit = model.get_context_length()
+    output_limit = min(DREAM_MAX_OUTPUT_TOKENS, max(1, context_limit // 4))
+    prompt_budget = context_limit - output_limit - CONTEXT_BUFFER_TOKENS
+    processed, points, failed = memory.dream(
+        partial(count_prompt_tokens, model), prompt_budget, output_limit, limit=limit
+    )
+    print(
+        f"[Dream] Finished | Turns processed: {processed} | "
+        f"Memory points: {points} | Pending due to invalid or oversized input: {failed}"
+    )
 
 
 def chat_loop(memory, model_id):
@@ -29,6 +54,14 @@ def chat_loop(memory, model_id):
             print(memory.system_prompt)
             continue
         if not user_text:
+            continue
+        if user_text.split(maxsplit=1)[0] == "dream":
+            try:
+                run_dream(memory, model_id, user_text)
+            except KeyboardInterrupt:
+                print("\n[Dream] Interrupted; committed memories have been preserved.")
+            except Exception as error:
+                print(f"[Dream] {error}")
             continue
 
         received_at = datetime.now(timezone.utc)
