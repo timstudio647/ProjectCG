@@ -31,6 +31,10 @@ Progress:26/11/30
   1.The application dynamically manages conversation history according to the loaded model's context length and token budget, 
   and persists active memory across sessions.
 
+Progress:26/11/30
+  1.The dream mechanism can summarize archived contexts into structured memories
+
+Issue: The model will repeatedly generate a specific piece of text until it reaches the maximum response limit
 
 
 
