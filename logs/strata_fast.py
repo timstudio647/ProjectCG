@@ -12,6 +12,7 @@ from time import perf_counter
 from urllib.error import HTTPError
 from urllib.request import Request, ProxyHandler, build_opener
 
+from logs.strata_lifecycle import DEFAULT_PROFILE, ModelRuntime
 from logs.strata_chat import PERSONA, OUTPUT, DREAM_OUTPUT
 from logs.strata_client import StrataClient, repeated_tail
 from memory.memory_manager import MemoryManager, NAME_UPDATE_FORMAT, parse_timestamp
@@ -86,6 +87,24 @@ class StableMemory(MemoryManager):
             else:
                 lo = mid
         return candidate(hi), count_tokens(candidate(hi)), hi
+
+
+class TemporaryMemory(StableMemory):
+    """Isolated in RAM, including nickname changes and budget eviction."""
+    def __init__(self, runtime):
+        super().__init__(PERSONA, runtime, runtime.model)
+        self.before_history = None
+
+    def archive_oldest(self, turn_count):
+        if not 0 <= turn_count <= len(self._history):
+            raise ValueError("Invalid temporary history count")
+        for _ in range(turn_count):
+            self.before_history = parse_timestamp(self._history.popleft()[2])
+        self._history_start += turn_count
+
+    def save(self, path):
+        if path is not None:
+            raise ValueError("Temporary chat cannot be saved to a file")
 
 
 class FastClient(StrataClient):
@@ -242,50 +261,114 @@ def smoke(client):
         print("PASS: chat, pinned name, reload, archive, Dream, no duplicate processing")
 
 
+HELP = """temp [new|off]   start temporary chat / reset / discard
+back             discard temporary chat and return to main
+sys | context    inspect the active chat only
+dream [N]        process the main archive (main mode only)
+status           show mode, model and context limit
+load             start or load the model
+eject            unload the model on this server, keep chatting later
+quit             exit Python (external servers stay running)
+Commands also accept a leading slash."""
+
+
+class Console:
+    def __init__(self, runtime, path, temporary=False):
+        self.runtime = runtime
+        self.path = path
+        self.primary = None
+        self.temp = TemporaryMemory(runtime) if temporary else None
+
+    @property
+    def mode(self):
+        return "temp" if self.temp is not None else "main"
+
+    @property
+    def memory(self):
+        if self.temp is not None:
+            return self.temp
+        if self.primary is None:
+            self.primary = load(self.runtime, self.path)
+        return self.primary
+
+    def execute(self, text):
+        text = text.strip()
+        if not text:
+            return True
+        cmd = text.removeprefix("/").lower()
+        parts = cmd.split()
+        if cmd in ("quit", "exit"):
+            return False
+        if cmd == "help":
+            print(HELP)
+        elif cmd in ("temp", "temp on", "temp new"):
+            if self.temp is None or cmd == "temp new":
+                self.temp = TemporaryMemory(self.runtime)
+                print("[Temp] New RAM-only chat. back discards it.")
+            else:
+                print("[Temp] Already active. Use temp new to reset.")
+        elif cmd in ("back", "temp off"):
+            self.temp = None
+            print("[Main] Temporary chat closed." if self.primary is not None else "[Main]")
+        elif cmd == "status":
+            state, context = self.runtime.inspect()
+            print(f"[{self.mode}] {self.runtime.model} | {state} | context {context or '-'}")
+        elif cmd == "eject":
+            print("[Model]", self.runtime.eject(), "| chat retained. Use load or send a message.")
+        elif cmd == "load":
+            client = self.runtime.ensure()
+            print("[Model] ready | context", client.context)
+        elif cmd == "sys":
+            print(self.memory.system_prompt)
+        elif cmd == "context":
+            print(self.memory.chat_messages())
+        elif parts[:1] == ["dream"]:
+            if self.temp is not None:
+                print("[Temp] Dream disabled. Use back for the main archive.")
+            elif len(parts) > 2 or (len(parts) == 2 and
+                    (not parts[1].isdecimal() or int(parts[1]) < 1)):
+                print("Usage: dream [positive integer]")
+            else:
+                client = self.runtime.ensure()
+                print("processed, points, failed:", dream(client, self.memory,
+                      int(parts[1]) if len(parts) == 2 else None))
+        elif text.startswith("/") or parts[:1] == ["temp"]:
+            print("Unknown command. Type help.")
+        else:
+            client = self.runtime.ensure()
+            turn(client, self.memory, None if self.temp is not None else self.path, text)
+        return True
+
+    def run(self):
+        print("ProjectCG | temp / back / sys / context / dream / status / load / eject / quit / help")
+        print("Model loads on demand. Eject affects all clients on the local Strata server.")
+        try:
+            while True:
+                text = input(f"[{self.mode}] User: ")
+                try:
+                    if not self.execute(text):
+                        break
+                except (ValueError, RuntimeError, OSError, sqlite3.Error) as exc:
+                    print("[Error]", exc)
+        except (EOFError, KeyboardInterrupt):
+            print()
+
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--smoke", action="store_true", help="Test in a temporary directory")
-    parser.add_argument("--always-name", action="store_true", help="Use the original every-turn name extraction")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--smoke", action="store_true", help="Test in a temporary directory")
+    group.add_argument("--temp", action="store_true", help="Start in a fresh RAM-only chat")
+    parser.add_argument("--profile", default=DEFAULT_PROFILE,
+                        help="Saved Strata launch preset to start when offline (default: %(default)s)")
+    parser.add_argument("--always-name", action="store_true", help="Extract the name every turn")
     args = parser.parse_args()
-    client = FastClient()
-    client.always_name = args.always_name
-    print(client.model, "context:", client.context, "| token budget: native /v1/tokenize")
+    runtime = ModelRuntime(FastClient, profile=args.profile, always_name=args.always_name)
     if args.smoke:
-        smoke(client)
+        smoke(runtime.ensure())
         return
     path = Path(__file__).resolve().parent / "database_strata" / "memory.json"
-    memory = load(client, path)
-    print("Strata memory:", path, "| sys / context / dream [N] / quit")
-    try:
-        while True:
-            text = input("User: ").strip()
-            if not text:
-                continue
-            if text in ("quit", "eject"):
-                if text == "eject":
-                    print("Leaving Strata running.")
-                break
-            if text == "sys":
-                print(memory.system_prompt)
-            elif text == "context":
-                print(memory.chat_messages())
-            elif text.split()[0] == "dream":
-                parts = text.split()
-                if len(parts) > 2 or (len(parts) == 2 and
-                    (not parts[1].isdecimal() or int(parts[1]) < 1)):
-                    print("Usage: dream [positive integer]")
-                    continue
-                print("processed, points, failed:", dream(client, memory,
-                      int(parts[1]) if len(parts) == 2 else None))
-            else:
-                try:
-                    turn(client, memory, path, text)
-                except (ValueError, RuntimeError, OSError) as exc:
-                    print("[Turn]", exc)
-    except (EOFError, KeyboardInterrupt):
-        print()
-    finally:
-        memory.save(path)
+    Console(runtime, path, temporary=args.temp).run()
 
 
 if __name__ == "__main__":
@@ -293,4 +376,3 @@ if __name__ == "__main__":
         main()
     except Exception as error:
         raise SystemExit(f"FAIL: {error}")
-
