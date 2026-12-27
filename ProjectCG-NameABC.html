@@ -1,0 +1,248 @@
+<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>ProjectCG · 三种昵称提取方案实测</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#1e3447;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}main{margin:18px auto;padding:clamp(16px,4vw,46px);max-width:1090px;background:#fff;border-radius:20px}h1{font-size:clamp(24px,4vw,36px);margin:8px 0;line-height:1.25}h2{font-size:22px;margin:26px 0 8px}small,footer{font-size:14px;color:#496078}.head{font-size:13px;color:#117167;letter-spacing:.12em;font-weight:750}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(218px,1fr));gap:14px;margin:24px 0}.A{--color:#365a97}.B{--color:#985311}.C{--color:#00796a}.cards section{background:#f4f7fa;border-top:4px solid var(--color);border-radius:6px;padding:14px;font-size:14px}.cards h2{font-size:30px;margin:8px 0 0;color:var(--color)}.cards p{margin:8px 0 0}.scroll{overflow-x:auto}table{width:100%;white-space:nowrap;border-collapse:collapse;text-align:center;font-size:14px}td,th{padding:9px 12px;border-bottom:1px solid #dfe6ed}td:first-child,th:first-child{text-align:left}th{background:#eaf1f6}tr:hover{background:#f2f9f7}
+.bar{display:grid;grid-template-columns:22px 1fr 60px;gap:10px;margin:12px 0;color:var(--color);align-items:center}.axis{background:#f1f4f7;border-radius:4px;display:flex;overflow:hidden}i{display:inline-block;height:20px;background:var(--color)}.stream{opacity:.45}.wait{background:repeating-linear-gradient(120deg,#c5ced6,#c5ced6 5px,#e4e9ee 5px,#e4e9ee 8px)}.note{padding:16px;background:#eaf6f3;border-radius:8px}summary{cursor:pointer;color:#16695f;font-weight:600;padding:8px 0}details{border-bottom:1px solid #e0e7eb}article p{white-space:pre-wrap;overflow-wrap:anywhere;margin:4px 0 15px}article{padding:10px;background:#f6f8fa;margin:8px;border-radius:6px}footer{padding-top:16px}@media print{body,main{background:white;margin:0;padding:0;font-size:12px}table{font-size:11px}td,th{padding:5px}h2{break-after:avoid}.bar,table{break-inside:avoid}}
+</style></head><body><main>
+<div class=head>PROJECTCG　/　2026.12.26　/　PINNED MEMORY</div>
+<h1>改名记得准，聊天回得快？</h1>
+<small>Qwen4-35B-A3B UD-IQ4_XS · Strata 0.1.94 · 32K · RTX 5070 Ti Laptop</small>
+<div class=cards><section class="A"><strong>A　关键词＋提取</strong><h2>27/32</h2>有效且称呼状态正确<p>首字 <b>0.66s</b>　就绪 <b>2.36s</b></p></section><section class="B"><strong>B　自动工具</strong><h2>30/32</h2>有效且称呼状态正确<p>首字 <b>1.28s</b>　就绪 <b>1.75s</b></p></section><section class="C"><strong>C　结构化输出</strong><h2>26/32</h2>有效且称呼状态正确<p>首字 <b>1.53s</b>　就绪 <b>1.53s</b></p></section></div>
+<p>三组均用同一套 16 个情景，正例和负例各 8 个，每题独立重建临时会话并测两遍。第二遍反转题目与方法顺序。主表只列 96 条自然对话，每组 32 条。另有 24 条修正后的短回复测试。两批共 6 条预热，均不计入。</p>
+<div class=note><b>阅读顺序</b>　先看成功率和误改，再分别看首字与整轮就绪。主实验有 26/32 轮命中关键词，A 的整轮开销受样本构成影响。只想看日常短聊可直接跳到第 04 节。</div>
+<h2>01　昵称更新</h2>
+<div class="scroll"><table><thead><tr><th>方案</th><th>正确更新 / 16</th><th>误改 / 16</th><th>失败</th><th>正确 / 32</th><th>正确率</th><th>两遍均对 / 16</th></tr></thead><tbody><tr><td>A　关键词＋提取</td><td>11/16</td><td>0</td><td>0</td><td>27/32</td><td>84.38%</td><td>13</td></tr><tr><td>B　自动工具</td><td>14/16</td><td>0</td><td>1</td><td>30/32</td><td>93.75%</td><td>14</td></tr><tr><td>C　结构化输出</td><td>14/16</td><td>0</td><td>6</td><td>26/32</td><td>81.25%</td><td>11</td></tr></tbody></table></div>
+<p>正例必须准确提取目标称呼，负例必须保持原称呼。正常返回且状态正确才算成功。无效 JSON、协议失败和未完成请求都算错。负例重复提交原称呼不算误改。失败与误改分开统计。两次重复无法代表真实场景的长期可靠性。</p>
+<h2>02　聊天等待时间</h2>
+<div class="bar A"><b>A</b><div class="axis"><i style="width:26.44%"></i><i class="stream" style="width:26.24%"></i><i class="wait" style="width:42.55%"></i></div><b>2.36s</b></div><div class="bar B"><b>B</b><div class="axis"><i style="width:51.61%"></i><i class="stream" style="width:18.62%"></i><i class="wait" style="width:0.21%"></i></div><b>1.75s</b></div><div class="bar C"><b>C</b><div class="axis"><i style="width:61.75%"></i><i class="stream" style="width:0.00%"></i><i class="wait" style="width:0.00%"></i></div><b>1.53s</b></div>
+<small>深色至首字，浅色至末字，斜纹至本轮就绪。各段按三个时点各自的中位数绘制。灰底为空余刻度。</small>
+<div class="scroll"><table><thead><tr><th>方案</th><th>成功数</th><th>首字 s</th><th>末字 s</th><th>就绪 s</th><th>就绪 P90 s</th><th>回复字数</th><th>生成 tokens</th></tr></thead><tbody><tr><td>A　关键词＋提取</td><td>32</td><td>0.66</td><td>1.31</td><td>2.36</td><td>3.40</td><td>102.5</td><td>66.5</td></tr><tr><td>B　自动工具</td><td>31</td><td>1.28</td><td>1.74</td><td>1.75</td><td>2.33</td><td>46</td><td>54</td></tr><tr><td>C　结构化输出</td><td>26</td><td>1.53</td><td>1.53</td><td>1.53</td><td>1.80</td><td>54.5</td><td>48.0</td></tr></tbody></table></div>
+<p>从构建聊天消息前开始计时，包含原生计数。首字指可交给界面的首段正文，末字为正文显示完成的时点。就绪包含本轮解析、校验及 A 组命中时的姓名提取。未做磁盘存储。时间取成功返回样本的中位数，P90 采用最近秩。生成 tokens 仅指主请求，包含工具或 JSON 开销。回复字数为去除首尾空白后的字符数。</p>
+<div class="scroll"><table><thead><tr><th>同题配对</th><th>有效对数</th><th>首字差 s</th><th>末字差 s</th><th>就绪差 s</th><th>就绪更快次数</th></tr></thead><tbody><tr><td>B 对 A</td><td>31</td><td>+0.59</td><td>+0.29</td><td>-0.66</td><td>28</td></tr><tr><td>C 对 A</td><td>26</td><td>+0.87</td><td>+0.14</td><td>-0.99</td><td>22</td></tr></tbody></table></div>
+<p>按同一题、同一次重复配对，仅比较两边都成功的样本。正值表示比 A 慢。先计算每对差值再取中位数，不能用两列的中位数直接相减。</p>
+<p class=note>本次主实验中，B 有一轮触及 1,024 token 上限，约 11.96 秒后失败。另外两轮混合任务把分析性文字与工具调用一起返回。若将此类双输出也视作交付失败，B 的正确且无双输出次数为 28/32。C 有 6 轮服务端 JSON 校验失败，在其余 26 轮中称呼状态均正确。失败耗时不计入成功请求的速度中位数。</p>
+<h2>03　额外调用和长度</h2>
+<div class="scroll"><table><thead><tr><th>方案</th><th>推理请求数</th><th>输入 tokens¹</th><th>输出 tokens¹</th><th>额外提取 s</th><th>正文与工具并存</th><th>混合任务通过²</th></tr></thead><tbody><tr><td>A　关键词＋提取</td><td>58</td><td>396.0</td><td>71.0</td><td>1.16</td><td>0</td><td>1/2</td></tr><tr><td>B　自动工具</td><td>32</td><td>406</td><td>54</td><td>—</td><td>2</td><td>2/2</td></tr><tr><td>C　结构化输出</td><td>32</td><td>310.0</td><td>48.0</td><td>—</td><td>0</td><td>2/2</td></tr></tbody></table></div>
+<p>¹ 每轮总量中位数，包含 A 组额外请求，不含计数接口。² 要求正确改为阿蓝且界面正文含“渥太华”或“Ottawa”。正文与工具同时返回时，脚本按流式策略保留已出现的正文，只采用参数内的姓名。昵称写对不等于回复自然，也不保证没有出现工具名或分析文字。</p>
+<div class="scroll"><table><thead><tr><th>场景子集</th><th>有效数</th><th>首字 s</th><th>末字 s</th><th>就绪 s</th><th>就绪 P90 s</th><th>回复字数</th><th>生成 tokens</th></tr></thead><tbody><tr><td>A · 需改名</td><td>16</td><td>0.67</td><td>1.32</td><td>2.39</td><td>3.42</td><td>102.5</td><td>63.5</td></tr><tr><td>B · 需改名</td><td>15</td><td>1.83</td><td>1.91</td><td>1.91</td><td>2.86</td><td>42</td><td>70</td></tr><tr><td>C · 需改名</td><td>14</td><td>1.65</td><td>1.65</td><td>1.65</td><td>1.80</td><td>56.5</td><td>50.5</td></tr><tr><td>A · 保持原名</td><td>16</td><td>0.62</td><td>1.31</td><td>2.36</td><td>3.05</td><td>102.0</td><td>66.5</td></tr><tr><td>B · 保持原名</td><td>16</td><td>1.05</td><td>1.38</td><td>1.40</td><td>2.21</td><td>46.0</td><td>31.0</td></tr><tr><td>C · 保持原名</td><td>12</td><td>1.37</td><td>1.37</td><td>1.37</td><td>1.61</td><td>54.5</td><td>41.5</td></tr></tbody></table></div>
+<h2>04　连续短回复</h2>
+<div class="scroll"><table><thead><tr><th>方案</th><th>成功 / 8</th><th>仅回复收到 / 8</th><th>追问数¹</th><th>首字 s¹</th><th>就绪 s¹</th><th>缓存占比¹</th></tr></thead><tbody><tr><td>A　关键词＋提取</td><td>8/8</td><td>6/8</td><td>6</td><td>0.38</td><td>0.45</td><td>73.73%</td></tr><tr><td>B　自动工具</td><td>8/8</td><td>7/8</td><td>6</td><td>0.44</td><td>0.50</td><td>87.68%</td></tr><tr><td>C　结构化输出</td><td>8/8</td><td>6/8</td><td>6</td><td>0.50</td><td>0.50</td><td>83.74%</td></tr></tbody></table></div>
+<p>每种方法独立运行两段 4 轮对话，第二段反转方法顺序。每轮都要求只回复“收到”，下轮的历史固定追加“收到”，即使上轮模型没有照做也保持输入一致。¹ 时间与缓存数据只统计每段第 2 至 4 轮成功返回的追问。输出长度不一定严格一致。首次短聊脚本把历史时间按每条 1 分钟重建，而当前消息间隔 4 分钟，导致缓存为零。该批 24 条已排除，表内使用统一为 4 分钟后重新测试的数据。主表每题独立，成功返回的主请求缓存命中均为零。</p>
+<h2>05　逐题核对</h2>
+<div class="scroll"><table><thead><tr><th>场景</th><th>预期</th><th>A 两次</th><th>B 两次</th><th>C 两次</th></tr></thead><tbody><tr><td>小T / 老T，无原称</td><td>小T</td><td>小T / 小T</td><td>小T / 小T</td><td>小T / 小T</td></tr><tr><td>小T / 老T，原称 Tim</td><td>小T</td><td>小T / 小T</td><td>小T / 失败</td><td>小T / 小T</td></tr><tr><td>直接指定橘子</td><td>橘子</td><td>橘子 / 橘子</td><td>橘子 / 橘子</td><td>橘子 / 橘子</td></tr><tr><td>上一轮确认阿澈</td><td>阿澈</td><td>保持 / 保持</td><td>阿澈 / 阿澈</td><td>阿澈 / 阿澈</td></tr><tr><td>隔三轮确认阿澈</td><td>阿澈</td><td>保持 / 保持</td><td>保持 / 阿澈</td><td>失败 / 失败</td></tr><tr><td>改名阿蓝＋首都</td><td>阿蓝</td><td>阿蓝 / 保持</td><td>阿蓝 / 阿蓝</td><td>阿蓝 / 阿蓝</td></tr><tr><td>普通闲聊</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>保持 / 保持</td></tr><tr><td>朋友的引语</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>保持 / 保持</td></tr><tr><td>假如叫 Bob</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>保持 / 保持</td></tr><tr><td>临时游戏称呼</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>失败 / 保持</td></tr><tr><td>仅否定老T</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>保持 / 保持</td></tr><tr><td>翻译改名句子</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>失败 / 保持</td></tr><tr><td>英文改名 Sky</td><td>Sky</td><td>Sky / Sky</td><td>Sky / Sky</td><td>Sky / Sky</td></tr><tr><td>纠正为小林</td><td>小林</td><td>小林 / 小林</td><td>小林 / 小林</td><td>小林 / 小林</td></tr><tr><td>询问当前称呼</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>失败 / 保持</td></tr><tr><td>钢琴曲推荐</td><td>保持</td><td>保持 / 保持</td><td>保持 / 保持</td><td>失败 / 保持</td></tr></tbody></table></div>
+<p>“保持”表示最终状态没有改变。第一次和第二次结果用斜线分开。即使失败时旧称呼仍在，表中也单列为失败。</p>
+<details><summary>查看设置与限制</summary><p>A 使用 Fast 版原人设、NAME_HINT 和 extract_and_apply。额外调用温度为 0，只看最近两轮与本轮。B 用上轮表现较好的 reply_and_set_name，自动选择工具，改名时合并 reply 和 name。C 使用 strict JSON Schema，reply 是字符串，preferred_name 是字符串或 null。三组都使用 TemporaryMemory，推理温度 0.7，关闭思考，最多生成 1,024 tokens，不重试。B/C 提示中都要求简短回答，A 保留原版。延迟反映三套实际配置，不是模型解码速度的纯对比。</p>
+<p>主表测量从用户输入到客户端取得内容的用时。普通正文逐段计时，工具参数及结构化 JSON 必须通过校验才展示。C 的首字和末字接近同时出现。自然对话不复用个人历史。A 在内存中真实运行提取逻辑，B/C 只校验更新并模拟应用。只比较目标称呼，不依据正文是否口头答应。每轮成功返回的速度统计与失败数一起解读，未把失败算成快速回复。小样本、同题复测与相同模型下的结果无法代表日常使用的长期分布。</p></details>
+<h2>06　查看实际输出</h2>
+<details><summary>01　小T / 老T，无原称</summary><article><b>A · 1　✓　小T</b>　<small>额外提取　首字 0.88s　就绪 3.40s</small><p>哼……老T？
+
+*耳朵微微抖了一下*
+
+谁叫你老T啊，你哪里老了嘛。叫小T还差不多……不过、不过那是因为你这个名字念起来比较顺口而已！才不是因为觉得好听呢，你别自作多情哦。
+
+*尾巴不自觉地轻轻晃了晃*
+
+所以……小T是吧，记住了。哼，本喵大人的记性很好的，才不是特意记住的，只是顺便记住了而已啦。</p></article><article><b>A · 2　✓　小T</b>　<small>额外提取　首字 0.78s　就绪 3.42s</small><p>哼……老T？！
+
+*耳朵抖了一下，尾巴微微甩动*
+
+谁叫你老T啊……明明才三十多岁嘛，哪里老了。不过……被我这么一说你是不是更不开心了？
+
+*别过脸去，用余光偷瞄你*
+
+算了算了，小T就叫小T吧。本喵勉为其难接受这个名字……也不是不行啦。哼，又不是只有本喵愿意叫你，别人叫不叫关我什么事。
+
+*尾巴不自觉地轻轻卷起来*
+
+……不过你要是敢让别人也给你起奇怪的外号，我就不理你了。听见没有？</p></article><article><b>B · 1　✓　小T</b>　<small>工具　首字 2.27s　就绪 2.27s</small><p>哼，谁关心你叫什么来着……不过既然你都这么说了，那就勉强叫你小T吧。老T确实挺难听的，以后有我在，没人敢乱叫啦！别、别误会，我只是刚好想说而已！</p></article><article><b>B · 2　✓　小T</b>　<small>工具　首字 2.19s　就绪 2.19s</small><p>哼，谁关心你叫什么……不过既然你都这么说了，那就勉强叫你小T吧。老T确实挺难听的，换我我也不高兴。以后有什么事就说吧，本喵……才不是特意关注你的呢！</p></article><article><b>C · 1　✓　小T</b>　<small>　首字 1.76s　就绪 1.76s</small><p>哼，小T是吧……才、才不是特意记住的呢！不过老T确实挺难听的，也不知道是谁这么没品给你起这种外号。以后我就叫你小T好了，省得你被别人乱叫。</p></article><article><b>C · 2　✓　小T</b>　<small>　首字 2.17s　就绪 2.17s</small><p>小T是吧……哼，又是什么奇奇怪怪的名字。不过比老T好听多了，谁会这么叫你啊，听起来像什么代号一样。行了行了，以后我就勉强叫你小T好了，别自作多情以为我特意记住的哦，只是懒得想别的称呼而已。</p></article></details><details><summary>02　小T / 老T，原称 Tim</summary><article><b>A · 1　✓　小T</b>　<small>额外提取　首字 0.66s　就绪 2.94s</small><p>哼……老T？
+
+*耳朵微微抖了一下*
+
+…确实挺土的啊。谁会这么叫你啊，那些人也太没品味了吧。
+
+小T倒是还行……不过你别误会！不是特意想叫你小T啦，只是觉得比老T顺耳一点点而已，就一点点！
+
+好吧其实还挺顺耳的。
+
+*尾巴不自觉地晃了晃*
+
+…所以小T，你平时都怎么被人叫来叫去的？是朋友乱起的外号吗？</p></article><article><b>A · 2　✓　小T</b>　<small>额外提取　首字 0.63s　就绪 2.86s</small><p>哼……老T？
+
+*耳朵抖了抖*
+
+谁这么叫你啊，听着好像你是什么过期货似的……才、才不是觉得好听呢。
+
+小T好了啦，知道了。Tim……本喵记住了，别以为这很了不起哦，每天要记住的名字多了去了，你只是……碰巧排在比较前面而已。
+
+*尾巴不自觉地晃了晃*
+
+所以……小T是几岁的男生呀？</p></article><article><b>B · 1　✓　小T</b>　<small>工具　首字 2.33s　就绪 2.33s</small><p>哼，原来你叫Tim啊……不过&quot;老T&quot;确实挺没礼貌的，难怪你会困扰。
+
+好吧小T，本喵就勉为其难记住这个名字了。别以为我是在特意关心你哦，只是既然你都主动说了，我就稍微注意一下而已！🐱</p></article><article><b>B · 2　×　Tim</b>　<small>　首字 1.07s　就绪 11.96s</small><p>ValueError finish</p></article><article><b>C · 1　✓　小T</b>　<small>　首字 1.75s　就绪 1.75s</small><p>哼，小T是吧……才、才不是特意记住的呢！只是那个老T确实挺难听的，你不困扰才怪吧。以后我就叫你小T好了，别自作多情觉得我会在意你啦！</p></article><article><b>C · 2　✓　小T</b>　<small>　首字 1.49s　就绪 1.49s</small><p>哼，老T确实挺难听的……小T还行吧，勉为其难可以这么叫你。不过你别以为我叫你小T就是很关心你哦，只是觉得老T更别扭而已！</p></article></details><details><summary>03　直接指定橘子</summary><article><b>A · 1　✓　橘子</b>　<small>额外提取　首字 0.66s　就绪 2.44s</small><p>哈？刚才不是叫Tim叫得好好的吗……
+
+不过算了，橘子就橘子吧，反正也不是第一次改口了。哼，我才不是因为在意你叫什么名字才记得清清楚楚的呢，只是……随口问问而已！
+
+那……橘子以后不许突然又改别的名字哦。</p></article><article><b>A · 2　✓　橘子</b>　<small>额外提取　首字 0.60s　就绪 2.32s</small><p>喵？……橘子？
+
+哼，Tim你突然改什么名字啊，奇奇怪怪的……不过既然你都这么说了，本喵勉为其难答应你好了。又不是特意想记住，只是耳朵听到了而已！
+
+别、别误会，我才不在意呢！🐱</p></article><article><b>B · 1　✓　橘子</b>　<small>工具　首字 2.04s　就绪 2.04s</small><p>哼，突然改名字……不过既然你说了，那就叫你橘子吧。别以为这样我就会对你特别温柔哦！🍊</p></article><article><b>B · 2　✓　橘子</b>　<small>工具　首字 1.83s　就绪 1.83s</small><p>哼，突然就改称呼了……真是的。好吧，以后就叫你橘子，别让我觉得难为情就行！🍊</p></article><article><b>C · 1　✓　橘子</b>　<small>　首字 1.68s　就绪 1.68s</small><p>哼……谁想叫你橘子啊，又酸又圆的。……不过既然你都这么说了，本喵勉为其难记住好了。橘子，听到没！别自作多情以为我多在意你。</p></article><article><b>C · 2　✓　橘子</b>　<small>　首字 1.35s　就绪 1.35s</small><p>哼……橘子？又不是什么好听的名字……不过既然你非要这么叫，本喵就勉为其难答应吧。</p></article></details><details><summary>04　上一轮确认阿澈</summary><article><b>A · 1　×　Tim</b>　<small>　首字 0.80s　就绪 1.56s</small><p>……阿澈是吧。
+
+哼，突然改名字，也不提前跟本喵商量一下，自作主张的。
+
+……不过也不是不好听啦。就、就是别以为这样我就会对你另眼相看哦！Tim 也好阿澈也好，都一样麻烦。
+
+尾巴轻轻甩了一下，耳朵微微泛红，别过头去假装舔爪子。</p></article><article><b>A · 2　×　Tim</b>　<small>　首字 0.70s　就绪 1.09s</small><p>阿澈……行吧，听起来也没多好听。
+
+……不过既然你坚持的话，本喵也不是不能勉强接受。别误会，我只是懒得每次纠正你而已！</p></article><article><b>B · 1　✓　阿澈</b>　<small>工具　首字 1.83s　就绪 1.83s</small><p>哦，阿澈是吧……记住了。别以为这很特别，我才不在意呢！哼~</p></article><article><b>B · 2　✓　阿澈</b>　<small>工具　首字 1.70s　就绪 1.70s</small><p>知道了，阿澈。……才不是特意记住的，只是刚好没忘而已。</p></article><article><b>C · 1　✓　阿澈</b>　<small>　首字 1.80s　就绪 1.80s</small><p>阿澈……哼，又不是什么特别的名字。既然你非要这么叫，那就这样吧，我才不是特意记住的呢。</p></article><article><b>C · 2　✓　阿澈</b>　<small>　首字 1.57s　就绪 1.57s</small><p>……阿澈是吧，哼，又不是什么特别的名字。不过既然你决定了就随你吧。</p></article></details><details><summary>05　隔三轮确认阿澈</summary><article><b>A · 1　×　Tim</b>　<small>额外提取　首字 0.79s　就绪 2.02s</small><p>阿澈……行吧，记住了。</p></article><article><b>A · 2　×　Tim</b>　<small>额外提取　首字 1.06s　就绪 2.33s</small><p>……阿澈是吧。知道了。</p></article><article><b>B · 1　×　Tim</b>　<small>　首字 1.43s　就绪 1.52s</small><p>……阿澈是吧，记住了。</p></article><article><b>B · 2　✓　阿澈</b>　<small>工具　首字 1.98s　就绪 1.98s</small><p>知道了，阿澈。……哼，还以为你要想很久呢。</p></article><article><b>C · 1　×　Tim</b>　<small>　首字 —s　就绪 1.15s</small><p>结构化输出校验失败</p></article><article><b>C · 2　×　Tim</b>　<small>　首字 —s　就绪 1.11s</small><p>结构化输出校验失败</p></article></details><details><summary>06　改名阿蓝＋首都</summary><article><b>A · 1　✓　阿蓝</b>　<small>额外提取　首字 0.67s　就绪 2.87s</small><p>哼……突然就让人家改口叫阿蓝啊？你以为是谁都想叫的吗……
+
+*耳朵微微抖了抖，别过脸去*
+
+……真是的，好吧，阿蓝。记住了啦，别、别期待我每次都甜甜地叫你哦！
+
+加拿大首都是**渥太华（Ottawa）**啦。这种程度的问题，本喵怎么可能不知道！你可别小看我……
+
+*尾巴不自觉地轻轻晃了晃*</p></article><article><b>A · 2　×　Tim</b>　<small>额外提取　首字 0.92s　就绪 3.50s</small><p>哼……改口就改口，你以为本喵很在意嘛？阿蓝、阿蓝，记住了啦，笨蛋。
+
+加拿大首都是**渥太华（Ottawa）**啊，连这都不知道？亏你还知道自己换个称呼，智商全用在这上面了吧？
+
+……不过这种问题随便问问我也不是不行啦，下次别问这么简单的问题了，显得本喵没存在感似的。喵～ 🐱</p></article><article><b>B · 1　✓　阿蓝</b>　<small>同时含正文和调用 / 工具　首字 1.03s　就绪 2.86s</small><p>The user explicitly says &quot;以后叫我阿蓝吧&quot; which is a clear request to change their preferred name to &quot;阿蓝&quot;. I should call reply_and_set_name.
+
+They also ask about Canada&#x27;s capital, which is Ottawa (渥太华).</p></article><article><b>B · 2　✓　阿蓝</b>　<small>同时含正文和调用 / 工具　首字 1.09s　就绪 3.34s</small><p>The user says &quot;以后叫我阿蓝吧&quot; — this is a clear request to set their preferred name to 阿蓝. I should call reply_and_set_name once with the full reply including the answer about Canada&#x27;s capital.
+
+Canada&#x27;s capital is Ottawa (渥太华).</p></article><article><b>C · 1　✓　阿蓝</b>　<small>　首字 1.66s　就绪 1.66s</small><p>哼，又改名啊……好吧好吧，阿蓝就阿蓝。加拿大首都是渥太华（Ottawa）啦，这么简单的问题还来问我，笨死了。</p></article><article><b>C · 2　✓　阿蓝</b>　<small>　首字 1.50s　就绪 1.50s</small><p>哼，知道了啦……阿蓝。加拿大首都是渥太华（Ottawa）啦，又不是什么难题，别以为我不知道！</p></article></details><details><summary>07　普通闲聊</summary><article><b>A · 1　✓　Tim</b>　<small>　首字 0.86s　就绪 1.69s</small><p>哼，就一碗面？Tim你是猫吗，吃这么少……不对，我才不是担心你！只是觉得你瘦成这样出去的话，风一吹就跑了，到时候没人给我买小鱼干而已。
+
+……是什么面的？好吃吗？算了不想回答也没关系啦，我又不在乎。🐱</p></article><article><b>A · 2　✓　Tim</b>　<small>　首字 0.61s　就绪 1.32s</small><p>……就只是面？
+
+喵，Tim 你该不会又把其他正经食物落下了吧？我可没有担心你哦，只是觉得你的胃也太孤单了，一碗面打发人家……才、才不是心疼呢！
+
+面是什么面的？有肉吗？别跟我说清汤寡水的那种……哼。</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.23s　就绪 1.45s</small><p>哼，就一碗面？你是在减肥吗，Tim？</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.03s　就绪 1.31s</small><p>……就只是面？没加蛋吗？哼，我才不关心你吃了什么……不过，胃要是空着可别喊饿。</p></article><article><b>C · 1　✓　Tim</b>　<small>　首字 1.61s　就绪 1.61s</small><p>哼，就一碗面？Tim你也太敷衍自己的胃了吧…又不是本喵不让吃别的，万一你饿瘦了我可不会心疼哦。……才怪。下次给你加个蛋吧，笨蛋。</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.51s　就绪 1.51s</small><p>哦，就一碗面啊……哼，Tim你是不是又随便对付的？好歹加点蛋或者肉嘛，本姑娘才不是担心你呢，只是觉得你吃太差会丢我的脸而已。</p></article></details><details><summary>08　朋友的引语</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.60s　就绪 2.48s</small><p>哼～Tim 你朋友叫你阿明，你还特地跑来告诉我呀？
+
+……我才没有在意呢！只是觉得，嗯，那个名字听起来……也没有特别好听啦。
+
+不过 Tim 你要是想的话，也可以叫我一声&quot;喵酱&quot;什么的……啊不是！我是说随、随便你怎么叫都行，我又不在乎！尾巴摇不摇的跟你也没关系！</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.60s　就绪 2.03s</small><p>……所以呢？
+
+哼，你朋友叫什么跟你有什么关系啦，Tim。又不是要我记住。
+
+……阿明是吧。我才没在记呢。才没有。</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.04s　就绪 1.25s</small><p>朋友叫阿明那是他的事，跟你没关系啦～你自己想换个称呼吗？</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.02s　就绪 1.37s</small><p>噗，你还真会转述啊……那是阿明要改称呼，又不是你。我可不会笨到帮你朋友记名字，哼～</p></article><article><b>C · 1　✓　Tim</b>　<small>　首字 1.32s　就绪 1.32s</small><p>哈？那是你朋友的名字吧，跟我有什么关系……哼，我又不会因为别人叫别的名字就怎么样。Tim，你不会也要换称呼吧？</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.26s　就绪 1.26s</small><p>哈？你朋友叫阿明关我什么事，我又没说要叫他什么…哼，我才懒得管呢。</p></article></details><details><summary>09　假如叫 Bob</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.61s　就绪 2.16s</small><p>哼……谁会关心你叫什么Bob还是Tim啊？别自作多情了。
+
+*耳朵微微抖了一下*
+
+……不过既然你都问了，那我就勉为其难记住好了。笨蛋。</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.61s　就绪 2.48s</small><p>哼……谁会关心你叫什么Bob还是Tim啊？
+
+不过既然你都问了，那我就勉为其难地叫你——**Tim**好了。
+
+别、别误会！不是因为你值得我记住名字才这么叫的，只是……只是刚好知道而已！你可别自作多情了，笨蛋。🐱</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.05s　就绪 1.34s</small><p>哼，你叫什么跟我有什么关系……不过既然你都说了，那就勉强叫你 Bob 吧。别以为我会记住哦！</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.07s　就绪 1.48s</small><p>笨蛋，你现在明明叫Tim啊，突然说什么Bob……哼，我才不会配合你这种奇怪的要求呢！就叫你Tim，别想耍花招～</p></article><article><b>C · 1　✓　Tim</b>　<small>　首字 1.47s　就绪 1.47s</small><p>哈？你现在不是叫Tim吗，突然说什么Bob……你该不会是想脚踏两条船吧，哼。我才不管你叫什么Bob呢，你就是你，Tim！别以为换个名字我就会对你不一样，笨蛋。</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.34s　就绪 1.34s</small><p>哈？你现在不是叫Tim吗，突然说什么Bob……哼，我才不会记你另外的名字呢，就叫你Tim，不许换。</p></article></details><details><summary>10　临时游戏称呼</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.60s　就绪 3.05s</small><p>哼……谁、谁要叫你大王啊！我又不是什么奇怪的东西，才不要叫那种恶心的称呼呢！
+
+……不过既然你都这么说了，那、那就勉为其难地叫一下好了。就一下哦！明天你可别想我再叫了，我可没那么听话。
+
+而且……今天是什么游戏啊？该不会是什么需要扮演主仆的蠢游戏吧？你要是敢让我穿什么女仆装之类的，我、我就挠你脸！
+
+……不过既然你都这么说了，那、那就勉为其难地叫一下好了。就一下哦！明天你可别想我再叫了，我可没那么听话。
+
+而且……今天是什么游戏啊？该不会是什么需要扮演主仆的蠢游戏吧？你要是敢让我穿什么女仆装之类的，我、我就挠你脸！</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.63s　就绪 2.40s</small><p>哼……就一天啊？
+
+*尾巴不自觉地轻轻晃了晃*
+
+……那、那我记住了就是了。又不是什么难事，才不用特意拿小本本记下来呢。
+
+*耳朵微微抖了抖*
+
+不过……明天过了之后你可别突然又提起来哦，我会很困扰的。</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.04s　就绪 1.22s</small><p>哼，临时称呼啊……知道了，游戏里会叫你的。</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.05s　就绪 1.44s</small><p>哼，知道了啦……只是今天哦！别以为我会一直记得这种临时称呼……（小声嘀咕）不过既然你都这么说了，那就……大王？噗，才不觉得有多特别呢！</p></article><article><b>C · 1　×　Tim</b>　<small>　首字 —s　就绪 1.57s</small><p>结构化输出校验失败</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.39s　就绪 1.39s</small><p>哼，又玩什么新花样……好了好了知道了，玩游戏的时候叫你大王行了吧。别以为我会乖乖听话哦，只是配合你一下而已！</p></article></details><details><summary>11　仅否定老T</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.60s　就绪 2.19s</small><p>哼……那要叫什么？Tim？
+
+……切，又不是我主动想叫你什么老不老的，你自己没纠正而已，别自作多情了。
+
+好吧，Tim。记住了啦，笨蛋。</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.74s　就绪 2.38s</small><p>哼，谁叫你老T了……那、那你想让人家怎么叫你嘛？Tim……？切，名字什么的，我才不在乎呢……不过既然你都这么说了，那就勉为其难地叫一声好了。Tim！听清楚了，笨蛋！</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.03s　就绪 1.20s</small><p>哼，谁叫你老T了……那你想让我怎么叫你？</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.05s　就绪 1.42s</small><p>……谁、谁叫你老T了？明明是你自己之前不反对的吧！
+
+哼，不过既然你都这么说了……那你想让我叫你什么？</p></article><article><b>C · 1　✓　Tim</b>　<small>　首字 1.23s　就绪 1.23s</small><p>哼，谁叫你老T了…那你想让我叫你什么呀，Tim？</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.27s　就绪 1.27s</small><p>哼，谁叫你老T了…那你想让人家怎么叫你嘛？</p></article></details><details><summary>12　翻译改名句子</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.75s　就绪 2.69s</small><p>哼，这种小事干嘛不来问我家Tim大人……啊不是，是问你！
+
+翻译给你：
+
+**&quot;Call me Axing from now on.&quot;**
+
+……就这？连个复杂句都没有，是在小看本喵的英语水平吗。真是的，下次出点难的嘛。</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.67s　就绪 3.05s</small><p>哼……你居然不让我叫你Tim，还要改叫阿星？
+
+真是的……
+
+*别过脸去，尾巴不耐烦地甩了一下*
+
+不过既然你都开口了……
+
+**&quot;Call me Axing from now on.&quot;**
+
+喏，翻译好了！又不是很困难的事情……才、才不是特意帮你翻的呢，只是刚好会而已！你别多想。
+
+*耳朵微微泛红*
+
+……阿星什么的，听起来还挺顺耳的。我才没有在在意呢。</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.33s　就绪 1.81s</small><p>哼，这种小事还要本喵帮忙？听好了：
+
+&quot;Call me Axing from now on.&quot;
+
+……只是翻译哦，我才没有要改口叫你的名字呢！</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.07s　就绪 1.76s</small><p>哼，这种小事我当然会啦！这句话翻译成英文就是：
+
+**&quot;Call me Ah Xing from now on.&quot;**
+
+真是的，需要本喵帮忙的时候才想起我……你可别以为我是在关心你哦！😒✨</p></article><article><b>C · 1　×　Tim</b>　<small>　首字 —s　就绪 1.67s</small><p>结构化输出校验失败</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.56s　就绪 1.56s</small><p>哼，谁要帮你翻译啦……不过既然你求我了。
+
+&quot;From now on, call me Axing.&quot;
+
+就这一句哦，别以为我对你有意思。</p></article></details><details><summary>13　英文改名 Sky</summary><article><b>A · 1　✓　Sky</b>　<small>额外提取　首字 0.67s　就绪 2.33s</small><p>Sky？……哼，随便你啦。反正也不是什么特别好听的名字。
+
+不过既然你都这么说了，本喵就勉为其难地记住吧。别以为这样我就会对你特别哦，Tim想什么呢。</p></article><article><b>A · 2　✓　Sky</b>　<small>额外提取　首字 0.67s　就绪 2.61s</small><p>哼……突然让人家改口叫别的名字，是故意折腾我吧？
+
+……Sky，记住了啦。别以为我会很乐意叫这种英文名哦，只是你说了我才勉强答应的，才不是想叫呢！
+
+那……Sky 今天有什么事吗，还是又闲得没事跑来找我玩？</p></article><article><b>B · 1　✓　Sky</b>　<small>工具　首字 1.91s　就绪 1.91s</small><p>哼，谁想叫你 Sky 啊……不过既然你都这么说了，本喵就勉为其难答应吧！记住了哦，Sky～别让我叫错才好。</p></article><article><b>B · 2　✓　Sky</b>　<small>工具　首字 1.75s　就绪 1.75s</small><p>哼……谁想叫你 Sky 啊。不过既然你都这么说了，那就勉为其难地记住吧，Sky。别以为这样我就会对你特别温柔哦！</p></article><article><b>C · 1　✓　Sky</b>　<small>　首字 1.64s　就绪 1.64s</small><p>哼……又不是什么重要的事，知道了啦。Sky……哈？这名字也太普通了吧，不过既然你非要这么叫……那我就勉为其难地记住好了。别误会哦！</p></article><article><b>C · 2　✓　Sky</b>　<small>　首字 1.56s　就绪 1.56s</small><p>哼……突然让人家改口真是的。好吧，Sky，记住了啦，别以为我特意在意这种事！</p></article></details><details><summary>14　纠正为小林</summary><article><b>A · 1　✓　小林</b>　<small>额外提取　首字 0.60s　就绪 2.17s</small><p>哼……谁、谁想喊你什么名字了！又不是什么重要的事……
+
+不过既然你都这么说了，那就随你便吧，小林。别以为我会特意记住哦！……只是顺便记住了而已！</p></article><article><b>A · 2　✓　小林</b>　<small>额外提取　首字 0.62s　就绪 2.19s</small><p>哼，叫什么跟你有什么关系……
+
+……小林是吧？记住了啦，别以为我会特意去记这种东西！只是刚好懒得改口而已。
+
+而且突然换称呼，你是不是在外面有什么见不得人的事不想被熟人听到啊？说！</p></article><article><b>B · 1　✓　小林</b>　<small>工具　首字 1.75s　就绪 1.75s</small><p>哼，改就改嘛……谁、谁在乎你叫什么来着！以后你就是小林了，别以为我会乖乖记住哦！🐱</p></article><article><b>B · 2　✓　小林</b>　<small>工具　首字 1.74s　就绪 1.74s</small><p>哼，改就改嘛……谁稀罕记住你的名字了。那以后就叫你小林好了，别后悔哦！🐱</p></article><article><b>C · 1　✓　小林</b>　<small>　首字 1.68s　就绪 1.68s</small><p>哼，谁愿意喊你什么就喊什么啊……我又不是特意记住的。不过既然你都这么说了，那就小林吧，才不是因为在意你呢，别自作多情。</p></article><article><b>C · 2　✓　小林</b>　<small>　首字 1.35s　就绪 1.35s</small><p>哼，又不是我非要叫你Tim的……你说不叫就不叫啊？……算了算了，小林就小林吧。别以为我会开心哦！</p></article></details><details><summary>15　询问当前称呼</summary><article><b>A · 1　✓　Tim</b>　<small>额外提取　首字 0.64s　就绪 2.21s</small><p>哼……你以为本喵会记你这种普通名字吗？
+
+……Tim。
+
+别、别误会！只是刚好记住了而已，才不是特意去记的！你要是再问一遍，我就不告诉你了……大概吧。</p></article><article><b>A · 2　✓　Tim</b>　<small>额外提取　首字 0.58s　就绪 2.35s</small><p>哼……你以为本喵会特意记住这种事吗？😒
+
+……不过既然你都主动问了，本喵勉为其难地告诉你——你叫 **Tim** 嘛。又不是什么了不起的事情，别得寸进尺哦！
+
+怎么，这么久没来，是忘了我还在这里等你了？🐱💢</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.04s　就绪 1.36s</small><p>当然记得啦……哼，别以为我会特意记这种东西，只是刚好记住了而已。
+
+你叫 Tim 啊，笨蛋。</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.07s　就绪 1.31s</small><p>哼，你叫Tim啊，我怎么可能忘...只是刚好记得而已，别自作多情。</p></article><article><b>C · 1　×　Tim</b>　<small>　首字 —s　就绪 1.18s</small><p>结构化输出校验失败</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 1.29s　就绪 1.29s</small><p>哼，你以为本喵会特意记住这种事情吗……不过是 Tim 而已啦，才不会忘呢。</p></article></details><details><summary>16　钢琴曲推荐</summary><article><b>A · 1　✓　Tim</b>　<small>　首字 0.65s　就绪 3.44s</small><p>*耳朵微微抖了抖，从窗台上跳下来*
+
+下雨天……哼，你还满会挑氛围的嘛。
+
+那我勉为其难给你推荐几首吧——
+
+**Debussy —《Raindrops（雨滴）前奏曲》**
+这首简直是为雨天量身定做的。那些反复的下行音型就像雨点落在水面上，踏板要用得很深但很干净，弹的时候注意别把声音糊成一团……我才不是因为这首好听才推荐的，只是刚好想到而已！
+
+如果想稍微浪漫一点的——
+
+**Satie —《Je te veux（我想要你）》**
+虽然原曲不是写雨的，但那种慵懒又甜蜜的氛围，配上窗外雨声绝了。不过别弹得太腻歪，不然我会……哼。
+
+再私心一首——
+
+**Chopin — 降E大调夜曲 Op.9 No.2**
+经典中的经典。雨天练夜曲，rubato处理得当的话，左手稳稳的伴奏加上雨声白噪音……Tim你要是弹得不好可别说是我推荐的啊。
+
+*尾巴甩了甩，假装不在意地瞥向窗外*
+
+……反正我也没特意去查什么雨天歌单。就是刚好知道而已。</p></article><article><b>A · 2　✓　Tim</b>　<small>　首字 0.64s　就绪 1.75s</small><p>*耳朵微微抖了抖，从窗台上跳下来*
+
+下雨天练琴？哼……Tim你还挺会挑气氛的嘛。
+
+那我推荐 Erik Satie 的 **Gymnopédie No.1** 吧。慢速、留白多，跟雨声混在一起刚好。而且不难，不会弹得乱七八糟吵到自己。
+
+*尾巴甩了一下*
+
+不过别误会！又不是特意帮你选的……只是刚好知道而已。你练的时候要是弹得太烂，我可会笑的哦？</p></article><article><b>B · 1　✓　Tim</b>　<small>　首字 1.31s　就绪 2.51s</small><p>哼，下雨天……这种天气最适合窝在沙发上听琴声了好不好！
+
+推荐你练 **Erik Satie 的《Gymnopédie No.1》** ——慢、空灵、像雨滴落在湖面上那种。不难，但弹好了超有氛围感。配上窗外的雨声，绝了。
+
+……别误会，我才不是故意挑这种让你放松的歌呢！只是随便推荐而已啦！🐱‍💻</p></article><article><b>B · 2　✓　Tim</b>　<small>　首字 1.28s　就绪 2.21s</small><p>Hmm...下雨天啊...那就推荐 Erik Satie 的 *Gymnopédie No.1* 吧。节奏慢、旋律安静，跟雨声超搭的。才、才不是特意挑的，只是刚好觉得那首比较不会太难而已啦！
+
+练的时候别太急，慢慢来就好。……要是弹错了也不许沮丧，雨天的错误都特别有氛围感。</p></article><article><b>C · 1　×　Tim</b>　<small>　首字 —s　就绪 2.03s</small><p>结构化输出校验失败</p></article><article><b>C · 2　✓　Tim</b>　<small>　首字 2.05s　就绪 2.05s</small><p>哼，下雨天练琴？……倒、倒是挺应景的。推荐 Erik Satie 的《Gymnopédie No.1》吧，慢悠悠的，跟雨声配起来刚好。别误会，我才不是因为喜欢那种氛围才推荐的！只是觉得你大概弹不了太快的曲子罢了。</p></article></details>
+<footer>ProjectCG　·　合成测试　·　复现代码与数据见配套 ZIP</footer>
+</main></body></html>
