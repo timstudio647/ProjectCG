@@ -273,7 +273,8 @@ Commands also accept a leading slash."""
 
 
 class Console:
-    def __init__(self, runtime, path, temporary=False):
+    def __init__(self, runtime, path, temporary=False, *, send=turn):
+        self.send = send
         self.runtime = runtime
         self.path = path
         self.primary = None
@@ -336,7 +337,7 @@ class Console:
             print("Unknown command. Type help.")
         else:
             client = self.runtime.ensure()
-            turn(client, self.memory, None if self.temp is not None else self.path, text)
+            self.send(client, self.memory, None if self.temp is not None else self.path, text)
         return True
 
     def run(self):
