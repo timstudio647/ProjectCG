@@ -78,9 +78,32 @@ def unpack(data, field):
     return reply, name.strip()
 
 
+# Only accept the start of our flat argument object, never a quoted or nested "reply".
+_REPLY_START = re.compile(
+    r'^\s*\{\s*(?:"name"\s*:\s*"(?:[^"\\]|\\.)*"\s*,\s*)?"reply"\s*:\s*(?=")')
+_DECODER = json.JSONDecoder()
+
+
+def reply_prefix(args):
+    """Decode a complete string or its safe prefix. Leave incomplete escapes for the next delta."""
+    match = _REPLY_START.match(args)
+    if not match:
+        return ""
+    tail = args[match.end():]
+    try:
+        try:
+            value, _ = _DECODER.raw_decode(tail)
+        except json.JSONDecodeError:
+            value = json.loads(tail + '"')
+        value.encode("utf-8")  # A surrogate pair can be split across deltas.
+    except ValueError:
+        return ""
+    return value
+
+
 def consume(stream, mode, show):
-    """Stream ordinary answers. Validate each complete structured payload before displaying it."""
-    content, fn, args = "", "", ""
+    """Preview dialogue only. Return a name only after the complete stream validates."""
+    content, fn, args, preview = "", "", "", ""
     called = done = streamed = False
     usage, finish, first = {}, None, None
     for raw in stream:
@@ -112,6 +135,13 @@ def consume(stream, mode, show):
                 piece = chunk.get("function") or {}
                 fn += piece.get("name") or ""
                 args += piece.get("arguments") or ""
+            if chunks and fn == FUNCTION and not streamed:
+                prefix = reply_prefix(args)
+                if (len(prefix) > len(preview) and prefix.startswith(preview)
+                        and (preview or len(prefix.strip()) >= 12)
+                        and not INTERNAL.search(prefix) and not repeated_tail(prefix)):
+                    show(prefix[len(preview):])
+                    preview = prefix
             if text:
                 content += text
                 if mode == "tool" and not called and not INTERNAL.search(content):
@@ -139,7 +169,10 @@ def consume(stream, mode, show):
         raise ValueError("Empty, repetitive or non-dialogue reply")
     reply.encode("utf-8")
     if not streamed:
-        show(reply)
+        if not reply.startswith(preview):
+            raise ValueError("Tool reply changed after preview")
+        if len(reply) > len(preview):
+            show(reply[len(preview):])
     return reply, name, source, usage, first
 
 
@@ -186,9 +219,11 @@ def joint_turn(client, memory, path, text, *, mode, retry=True):
     body = dict(**base, messages=wire_messages(mode, messages), stream=True, temperature=0.7, max_tokens=OUTPUT,
                 stream_options={"include_usage": True})
     visible = None
+    writes = 0
 
     def show(s):
-        nonlocal visible
+        nonlocal visible, writes
+        writes += 1
         visible = visible or perf_counter()
         print(s, end="", flush=True)
 
@@ -217,6 +252,8 @@ def joint_turn(client, memory, path, text, *, mode, retry=True):
     cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
     print(f"[Chat] TTFT={first-stamp:.3f}s TTFA={visible-stamp:.3f}s total={perf_counter()-stamp:.3f}s "
           f"prompt={actual} cached={cached} completion={usage.get('completion_tokens')}")
+    if mode == "tool":
+        print(f"[Stream] source={source} writes={writes} first_to_visible_ms={(visible-first)*1000:.1f}")
     print(f"[Budget] actual-minus-native={diff} input_to_text_ms={(visible-started)*1000:.1f}")
     if dropped and diff != 0:
         raise RuntimeError("Unverified budget. Turn not saved.")
