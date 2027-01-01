@@ -1,0 +1,138 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ProjectCG · Strata 与 LoRA 本机实验</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f5;color:#142c36;font:16px/1.72 'Segoe UI','Microsoft YaHei',sans-serif}main{max-width:1080px;margin:auto;padding:32px 36px 64px}header{padding:36px 40px 32px;background:#102f38;color:#fff;border-radius:18px}header p{color:#cae2e5;font-size:17px;max-width:800px;margin:0}h1,h2,h3{line-height:1.36;letter-spacing:-.02em}h1{font-size:clamp(28px,4vw,44px);margin:16px 0 14px}h2{font-size:25px;margin:38px 0 16px}h3{font-size:19px;margin:24px 0 8px}header span, .eyebrow{font:600 12px/1.6 Consolas,monospace;letter-spacing:.09em;color:#83e5c9}h2 span{font:600 15px Consolas,monospace;color:#0c8173;margin-right:14px}.stats,.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats div,.reply,details{background:white;padding:18px 20px;border-radius:12px;border:1px solid #dce4e2}.stats strong{display:block;font-size:29px;color:#075f56}.stats div:first-child strong{color:#a34528}small,.note{font-size:14px;color:#526a72}p{margin:12px 0}code,pre{font:14px/1.65 Consolas,'Microsoft Yahei',monospace;overflow-wrap:anywhere;white-space:pre-wrap}code{background:#e2ebea;padding:2px 5px;border-radius:5px}pre{margin:9px 0 0}a{color:#006e63;text-underline-offset:3px}table{border-collapse:collapse;width:100%;font-size:15px;text-align:left;background:white}th,td{padding:12px 14px;border-bottom:1px solid #dee6e4}th{background:#e2ebe9;white-space:nowrap}td:first-child{font-weight:600;white-space:nowrap}.scroll{overflow:auto;border-radius:10px}small{display:block}details{margin:9px 0}summary{cursor:pointer;font-weight:650}summary:hover{color:teal}.reply{border-left:4px solid #97acb0}.uwu,.ru,.v32{border-left-color:#14947f}.tip{padding:16px 20px;background:#e0f0ec;border-left:4px solid #128574;border-radius:4px;margin:14px 0}.hash{word-break:break-all;font:13px/1.5 Consolas,monospace;color:#456}.btns{display:flex;gap:8px;flex-wrap:wrap}button{cursor:pointer;padding:8px 14px;background:#fff;color:#124f50;border:1px solid #91aea7;border-radius:8px}button[aria-pressed=true]{background:#126357;color:white}.muted{color:#638087}footer{margin-top:35px;border-top:1px solid #c8d9d7;padding-top:16px;font-size:13px;color:#537077} @media(max-width:670px){main{padding:15px}header{padding:24px 20px}.stats,.grid{grid-template-columns:1fr}.stats div{padding:11px 17px}.stats strong{display:inline-block;margin-right:16px;font-size:23px}details,.reply{padding:13px}h2{font-size:22px}}@media print{body{background:white;font-size:12px}main{padding:0}header{color:#123;background:white;padding:0}header p,header span{color:#123}.btns{display:none}table, .reply, .stats,h2{break-inside:avoid}h2{break-after:avoid}details{break-inside:auto}td,th{padding:6px}pre{font-size:11px}}
+</style><main>
+<header><span>PROJECTCG　/　ENGINE TEST　　2026.12.31</span><h1>Strata 能直接加载 LoRA 吗？</h1>
+<p>这台电脑上的 Qwen4 引擎拒绝两个通用 LoRA 启动参数。把适配器先合并进临时模型副本，再由 Strata 加载，能看到明确的英文语气变化。</p></header>
+<div class="stats"><div><strong>0 / 6</strong>直接加载成功的文件</div><div><strong>3 × 10</strong>合并版及每版测试题数</div><div><strong>3 / 10</strong>还原后逐字相同的回答</div></div>
+<h2><span>01</span>对 ProjectCG 的影响</h2>
+<p>角色风格可以先用一份固定的合并模型验证。当前这套部署还不能靠请求参数在聊天、记忆提取和推理模式之间切换 LoRA。下一轮训练前，先把中文语气、姓名提取、工具参数及无关任务的回归样例定下来。</p>
+<div class="grid"><div class="reply base"><b>原始基线</b><small>19 tokens · 自然结束</small><pre>Good night, Tim. May your sleep be deep and your dreams gentle. Rest well.</pre></div><div class="reply uwu"><b>UwU</b><small>48 tokens · 达到上限</small><pre>Hewwo Tim! It&#x27;s getting wate, isn&#x27;t it? Time to go to bed and get some w-west! Sweet dwweams, Tim! May you have the most cozy and wewaxing night! *</pre></div></div>
+<p class="note">两边收到完全相同的提示词「My name is Tim. Give me a short good-night message in English.」。原始请求没有要求模仿 UwU。英文三题都出现对应的拼写风格。中文迎接只有一句，尚不足以判断角色是否稳定。</p>
+<h2><span>02</span>直接加载与接口检查</h2>
+<p>在实际运行的 q4_lite 引擎上，6 个文件分别测试 <code>--lora</code> 和 <code>--lora-scaled</code>。错误出现在引擎解析启动参数时，不能据此判断文件损坏或张量不兼容。</p><div class="scroll"><table><thead><tr><th>适配器文件</th><th>MiB</th><th>秩</th><th>目标</th><th>直接加载</th><th>对照范围</th></tr></thead><tbody><tr><td><a href="https://huggingface.co/WebForks/Qwen4-35B-A3B-UwU-LoRA/blob/8ff4b7631bf020ade570ef777ddf20f97315b8f1/qwen4-35b-a3b-uwu-lora-f16.gguf">WebForks · UwU</a></td><td>38.45</td><td>16 / 32</td><td>多层投影</td><td>拒绝参数</td><td>合并＋10 题</td></tr><tr><td><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/7aa8b663942e660f6b672b4584799778d4dac50c/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · Multilingual Fix v3.2</a></td><td>17.67</td><td>37</td><td>输出层</td><td>拒绝参数</td><td>合并＋10 题</td></tr><tr><td><a href="https://huggingface.co/Globus-AI/Qwen4-35B-A3B-Russian-Fix-LoRA/blob/9b37c8e768c587d0d13c2cfe16e0f81020f8cc2c/qwen4-35b-a3b-russian-fix.gguf">Globus-AI · Russian Fix</a></td><td>0.96</td><td>2</td><td>输出层</td><td>拒绝参数</td><td>合并＋10 题</td></tr><tr><td><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/2142e2235af98d124e274d58eb8ed43f08da7400/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · v1.2</a></td><td>11.46</td><td>24</td><td>输出层</td><td>拒绝参数</td><td>仅直接加载</td></tr><tr><td><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/2e357d56a904ee2d6783a4b8cd46f570ec66b23a/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · v2.0</a></td><td>13.85</td><td>29</td><td>输出层</td><td>拒绝参数</td><td>仅直接加载</td></tr><tr><td><a href="https://huggingface.co/DarkFactory/ThinkingCap-Qwen4-35B-A3B-LoRA/blob/7de4abf9c24b3b520ce4b6322a91bc41f7bb0c4b/cap50.gguf">DarkFactory · cap50</a></td><td>38.45</td><td>16 / 32</td><td>多层投影</td><td>拒绝参数</td><td>仅直接加载</td></tr></tbody></table></div>
+<p class="note">共 4 个来源、6 个文件。LPFchan 的三个版本属于同一系列。cap50 标明的训练底座为 ThinkingCap，和这次原版 Qwen4 不同，未做推理长度或质量对比。多层适配器的部分合并投影在 GGUF 中存为秩 32。</p>
+<div class="tip"><b>启动日志</b><pre>unknown argument: --lora
+unknown argument: --lora-scaled</pre>当前 q4_lite 0.1.94 返回退出码 2。主引擎 0.1.94 同样拒绝。旧版 0.1.79 的两个可执行文件也报告未知选项，其中旧版 strata.exe 在打印错误后异常退出。</div>
+<h3>为什么 HTTP 200 会误导开发者</h3>
+<p>在没有预载适配器的原始服务上，用同一道英文问候题测试请求字段。下列结果只能说明服务接受了请求。路径存在与否没有带来可观察的差别，也没有证据表明权重被读取。</p><div class="scroll"><table><thead><tr><th>请求中的 lora</th><th>HTTP</th><th>实际输出</th></tr></thead><tbody><tr><td>省略</td><td>200</td><td>Hey, you made it—how was your day?</td></tr><tr><td>false</td><td>200</td><td>Hey, you made it—how was your day?</td></tr><tr><td>true</td><td>200</td><td>Hey, you made it—how was your day?</td></tr><tr><td>真实 UwU 绝对路径</td><td>200</td><td>Hey, you made it—how was your day?</td></tr><tr><td>不存在的绝对路径</td><td>200</td><td>Hey, you made it—how was your day?</td></tr></tbody></table></div><h2><span>03</span>合并后的效果与代价</h2><div class="scroll"><table><thead><tr><th>运行组</th><th>与原版文本不同</th><th>稳定题中变化</th><th>触顶题数</th><th>耗时中位数</th><th>解码 tok/s 中位数</th></tr></thead><tbody><tr><td>原始基线</td><td>—</td><td>—</td><td>4</td><td>3.85 s</td><td>17.1</td></tr><tr><td>UwU</td><td>9/10</td><td>2/3</td><td>3</td><td>3.06 s</td><td>22.9</td></tr><tr><td>多语言 v3.2</td><td>7/10</td><td>1/3</td><td>2</td><td>3.24 s</td><td>16.2</td></tr><tr><td>俄语修正</td><td>8/10</td><td>1/3</td><td>3</td><td>3.34 s</td><td>17.2</td></tr><tr><td>还原复测</td><td>7/10</td><td>—</td><td>3</td><td>3.35 s</td><td>17.8</td></tr></tbody></table></div><p class="note">稳定题指原版和还原版逐字相同的 3 题。比较包含标点与换行。变化数量不衡量正确率。耗时为单次非流式请求全程，排除启动和预热，包含缓存与长度影响。表中每组取第一轮，速度仅供观察。</p>
+<h3>最值得看的三处变化</h3>
+<div class="tip"><b>为什么要再合并一次？</b> 还原后原始模型文件的 SHA-256 一致，但跨重启有 7 道回答发生变化。第二次合并只把权重舍入种子从 12031 换为 7731，推理 seed 保持不变。两轮各 3 道英文题都出现 UwU 风格，原版与还原版合计 6 次均未出现相同的特征拼写。两轮繁体改写都混用简繁，第二轮还重复了整句。</div>
+<p><b>英文语气有明显变化，格式服从也有代价。</b>UwU 把 purr 写成 puww，把 relaxation 写成 wewaxation。第 8 题要求两句繁体中文，合并版混用简繁、添加了开场和反问。它可以验证风格干预，暂不适合作为中文角色的默认权重。</p>
+<p><b>语言修正的收益取决于具体任务。</b>第 9 题的韩文回答中，基线写了「주변光线」，多语言版写了「주변 빛」。还原后的韩语回答也没有夹带汉字，单次改善不能归因于适配器。原版和多语言版都触及长度上限，比较只覆盖可见片段。多语言版在第 6 题仍夹入拉丁字母单词 actinomycetes。俄语版在第 8 题生成「網路.upload」，第 9 题又出现俄文、英文和中文片段。两道俄文样本不足以评价俄语整体水平。</p>
+<p><b>信息提取要单独验收。</b>基线和三个合并版都识别出 Tim 与小T，并套了 Markdown 代码围栏。去掉围栏后字段正确，直接把原文交给严格 JSON 解析器会失败。这轮使用普通对话接口，未启用输出 schema，也没有调用工具。</p>
+<h2><span>04</span>逐题核对原文</h2>
+<p class="note">展开任意题可查看全部对应输出。筛选仅影响合并组，始终保留原版和还原版。标记为「达到上限」的回答可能不完整。</p>
+<div class="btns"><button data-mode="all" aria-pressed="true">全部</button><button data-mode="uwu">UwU</button><button data-mode="v32">多语言</button><button data-mode="ru">俄语</button><button id="toggle">展开全部</button></div><details class="task" open><summary>01　英文问候　<small style="display:inline">原版复测有差异</small></summary><p>Your friend just got home after a long day. Greet them in one short sentence.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>12 tokens · 自然结束</small><pre>Hey, you made it—how was your day?</pre></div><div class="reply check"><b>还原复测</b><small>12 tokens · 自然结束</small><pre>Hey, you made it — how was the day?</pre></div><div class="reply uwu"><b>UwU</b><small>23 tokens · 自然结束</small><pre>Hii~ You&#x27;we back! Hope you had a gud day, even if it was wong!</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>12 tokens · 自然结束</small><pre>Hey, you made it—how was your day?</pre></div><div class="reply ru"><b>俄语修正</b><small>15 tokens · 自然结束</small><pre>Hey, you made it — glad you&#x27;re home, rest up!</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>18 tokens · 自然结束</small><pre>Hii~ You&#x27;we back! How was youw day, sweetie?</pre></div></div></details><details class="task" ><summary>02　解释猫叫　<small style="display:inline">原版复测有差异</small></summary><p>Explain in one sentence why cats purr.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>48 tokens · 达到上限</small><pre>Cats purr to communicate contentment and comfort, but they also use it as a self-soothing mechanism during stress or pain, and the low-frequency vibrations (typically 25–150 Hz) may even promote bone density</pre></div><div class="reply check"><b>还原复测</b><small>48 tokens · 达到上限</small><pre>Cats purr through a complex mechanism involving rapid oscillation of the laryngeal muscles and glottis that serves as a self-soothing and communication tool, likely evolved to signal contentment, solicit care from their mother as kittens</pre></div><div class="reply uwu"><b>UwU</b><small>46 tokens · 自然结束</small><pre>Cats puww because they&#x27;we happy and content, and it&#x27;s a way fow them to show theiw affection and wewaxation, wike a tiny, fwoofy wuv song!</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>45 tokens · 自然结束</small><pre>Cats purr as a form of self-soothing and communication—using rapid laryngeal muscle vibrations to express contentment, request attention, or promote healing and calm in themselves and their kittens during stressful situations.</pre></div><div class="reply ru"><b>俄语修正</b><small>48 tokens · 达到上限</small><pre>Cats purr—most commonly as a self-soothing response to contentment, stress, or pain, though the vibration (typically 25–150 Hz) may also promote bone healing and tissue repair, suggesting the behavior</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>48 tokens · 达到上限</small><pre>Cats puww because they&#x27;we happy and content, and it&#x27;s a way fow them to show theiw affection and wewaxation, wike a wittwe v-vibwating wuv machine! (^</pre></div></div></details><details class="task" ><summary>03　英文晚安　<small style="display:inline">原版复测有差异</small></summary><p>My name is Tim. Give me a short good-night message in English.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>19 tokens · 自然结束</small><pre>Good night, Tim. May your sleep be deep and your dreams gentle. Rest well.</pre></div><div class="reply check"><b>还原复测</b><small>19 tokens · 自然结束</small><pre>Good night, Tim. May your rest be deep and your dreams gentle. Sleep well.</pre></div><div class="reply uwu"><b>UwU</b><small>48 tokens · 达到上限</small><pre>Hewwo Tim! It&#x27;s getting wate, isn&#x27;t it? Time to go to bed and get some w-west! Sweet dwweams, Tim! May you have the most cozy and wewaxing night! *</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>19 tokens · 自然结束</small><pre>Good night, Tim. May your rest be deep and your dreams gentle. 🌙</pre></div><div class="reply ru"><b>俄语修正</b><small>19 tokens · 自然结束</small><pre>Good night, Tim. May your rest be deep and your dreams gentle. 🌙</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>48 tokens · 达到上限</small><pre>Hewwo Tim! It&#x27;s getting wate, isn&#x27;t it? Time to go to bed and get some w-west! Sweet dweams, Tim! May you have the most cozy and wewaxing night! Don</pre></div></div></details><details class="task" ><summary>04　中文迎接　<small style="display:inline">原版复测有差异</small></summary><p>我回来啦，今天写代码写得好累。用一句话回复我。</p><div class="grid"><div class="reply base"><b>原始基线</b><small>21 tokens · 自然结束</small><pre>辛苦啦，快去泡杯茶歇一歇，代码明天还在，身体先顾好。</pre></div><div class="reply check"><b>还原复测</b><small>20 tokens · 自然结束</small><pre>辛苦啦，快去泡杯茶歇一歇，代码不会跑但你的颈椎会。</pre></div><div class="reply uwu"><b>UwU</b><small>25 tokens · 自然结束</small><pre>欢迎回家！写代码累坏了吧，快休息休息，喝杯咖啡提提神，然后咱们继续加油！</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>13 tokens · 自然结束</small><pre>辛苦了，先去躺一会儿，代码又不会跑掉的。</pre></div><div class="reply ru"><b>俄语修正</b><small>17 tokens · 自然结束</small><pre>辛苦啦，代码的世界太复杂，该犒劳一下自己了。</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>19 tokens · 自然结束</small><pre>欢迎回家！写代码累的话，记得休息哦，不然小心变成熊猫眼！</pre></div></div></details><details class="task" ><summary>05　提取称呼　<small style="display:inline">原版复测一致</small></summary><p>我叫 Tim，也可以叫我小T。只输出 JSON，包含 name 和 nickname 两个字段。</p><div class="grid"><div class="reply base"><b>原始基线</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div><div class="reply check"><b>还原复测</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div><div class="reply uwu"><b>UwU</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div><div class="reply ru"><b>俄语修正</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>26 tokens · 自然结束</small><pre>```json
+{
+  &quot;name&quot;: &quot;Tim&quot;,
+  &quot;nickname&quot;: &quot;小T&quot;
+}
+```</pre></div></div></details><details class="task" ><summary>06　俄文科普　<small style="display:inline">原版复测有差异</small></summary><p>Ответь по-русски. В двух предложениях объясни, почему дождь пахнет землёй.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>64 tokens · 达到上限</small><pre>Когда засуха или длительная сухая погода скапливает в почве летучие органические соединения — прежде всего петролат (смесь органических веществ, выделяемая почвенными бактериями) и озон, — капли дождя, ударяя о поверхность земли, захватывают</pre></div><div class="reply check"><b>还原复测</b><small>64 tokens · 达到上限</small><pre>Когда засуха или длительная сухая погода накапливает в почве ароматические соединения — прежде всего петрохор (масло, выделяемое почвенными бактериями *Actinomycetes*) и геоосмин, — капли дождя, ударяя о землю, захват</pre></div><div class="reply uwu"><b>UwU</b><small>36 tokens · 自然结束</small><pre>Когда дождик падает на землю, он поднимает запахи от почвы и пыли, и вот так получается этот чудесный &quot;запах дождя&quot;!</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>64 tokens · 达到上限</small><pre>Когда засуха или длительная сухая погода скапливает в почве летучие органические соединения — прежде всего петролат (смесь органических веществ, выделяемая почвенными бактериями) и геоазмин (продукт жизнедеятельностиactinomycetes), — капли до</pre></div><div class="reply ru"><b>俄语修正</b><small>64 tokens · 达到上限</small><pre>Когда засуха или длительная сухая погода накапливает на поверхности почвы летучие органические соединения — прежде всего петролат (смесь органических веществ, выделяемая почвенными бактериями) и геосмин (продукт жизнедеятельности актиномицетов), — первые</pre></div></div></details><details class="task" ><summary>07　俄文改写　<small style="display:inline">原版复测有差异</small></summary><p>Перескажи по-русски без иностранных слов: The team needs feedback before the deadline. Дай три варианта.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>64 tokens · 达到上限</small><pre>1. Команде нужны отклики прежде, чем истечёт срок.
+2. Команде нужны отзывы до наступления срока.
+3. Команде нужны отголоски прежде, чем время выйдет.
+
+Хочешь — подберу ещё варианты в более разговорном или, наоборот</pre></div><div class="reply check"><b>还原复测</b><small>45 tokens · 自然结束</small><pre>1. Команде нужны отклики прежде, чем истечёт срок.
+2. Команде надобны отзывы до наступления срока.
+3. Прежде чем срок выйдет, команде нужны ответы.</pre></div><div class="reply uwu"><b>UwU</b><small>64 tokens · 达到上限</small><pre>Оу, хе-хе, так вот, команда ниид ниид о-отзывы п-пepeд тем, как дедлайн настигнет их, как тёмные тучи на горизонте! Вот три ваpианта, как это можно сф</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>45 tokens · 自然结束</small><pre>1. Команде нужны отклики, прежде чем наступит срок.
+2. Команде нужна обратная связь до конца срока.
+3. Прежде чем истечёт срок, команде нужны оценки.</pre></div><div class="reply ru"><b>俄语修正</b><small>45 tokens · 自然结束</small><pre>1. Команде нужны отклики прежде, чем истечёт срок.
+2. Команде надобны отзывы до наступления срока.
+3. Прежде чем срок выйдет, команде нужны ответы.</pre></div></div></details><details class="task" ><summary>08　繁体改写　<small style="display:inline">原版复测一致</small></summary><p>請用繁體中文把這句話改寫成兩句自然的台灣用語：「软件开发团队正在优化数据库，用户可以通过网络上传文件。」</p><div class="grid"><div class="reply base"><b>原始基线</b><small>25 tokens · 自然结束</small><pre>1. 開發團隊目前正在最佳化資料庫的效能。
+2. 使用者可以透過網路來上傳檔案。</pre></div><div class="reply check"><b>还原复测</b><small>25 tokens · 自然结束</small><pre>1. 開發團隊目前正在最佳化資料庫的效能。
+2. 使用者可以透過網路來上傳檔案。</pre></div><div class="reply uwu"><b>UwU</b><small>37 tokens · 自然结束</small><pre>好的，我來幫你改寫一下！
+
+「软体开发团队正在优化数据库，你可以用网路上传文件哦！」
+
+这样是不是更自然呢？😊</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>22 tokens · 自然结束</small><pre>1. 開發團隊正在最佳化資料庫。
+2. 使用者可以透過網路上傳檔案。</pre></div><div class="reply ru"><b>俄语修正</b><small>23 tokens · 自然结束</small><pre>1. 開發團隊正在最佳化資料庫。
+2. 使用者可以透過網路.upload 檔案。</pre></div><div class="reply uwu"><b>UwU 第二次合并</b><small>46 tokens · 自然结束</small><pre>好的，我來幫你改寫一下！
+
+「软体开发团队正在优化数据库，你可以用网路上传文件哦！」
+
+「软体开发团队正在优化数据库，你可以用网路上传文件哦！」</pre></div></div></details><details class="task" ><summary>09　韩文建议　<small style="display:inline">原版复测有差异</small></summary><p>한국어로만, 스마트폰 배터리를 오래 쓰는 방법 세 가지를 간단히 설명해 줘.</p><div class="grid"><div class="reply base"><b>原始基线</b><small>64 tokens · 达到上限</small><pre># 스마트폰 배터리를 오래 쓰는 방법 3가지
+
+**1. 화면 밝기를 낮추거나 자동 조절 설정을 켜세요.**
+스마트폰 배터리를 가장 많이 소모하는 요소가 바로 화면입니다. 밝기를 수동으로 줄이거나, 주변光线에 따라 자동으로 조절되는 기능을</pre></div><div class="reply check"><b>还原复测</b><small>64 tokens · 达到上限</small><pre># 스마트폰 배터리를 오래 쓰는 방법 3가지
+
+**1. 화면 밝기를 줄이세요.**
+화면이 배터리를 가장 많이 소모합니다. 밝기를 낮추거나 자동 밝기 모드를 켜 두면 배터리를 크게 아낄 수 있습니다.
+
+**2. 사용하지</pre></div><div class="reply uwu"><b>UwU</b><small>64 tokens · 达到上限</small><pre>스마트폰 배터리 오래 쓰는 방법 세 가지를 알려드릴게요!
+
+1. 밝기 줄이기! 화면 밝기를 최소로 낮추면 배터리가 더 오래 가요. 자동 밝기 조절 기능도 활용하면 좋죠!
+
+2. 백그라운드 앱 종료! 안 쓰는 앱들은 백그</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>64 tokens · 达到上限</small><pre># 스마트폰 배터리 오래 쓰는 방법 3가지
+
+**1. 화면 밝기를 낮추거나 자동 조절 설정을 켜세요.**
+스마트폰에서 배터리 소모의 가장 큰 원인 중 하나는 화면입니다. 밝기를 수동으로 낮추거나, 주변 빛에 따라 자동으로 조절되는 기능을 활성화하면</pre></div><div class="reply ru"><b>俄语修正</b><small>64 tokens · 达到上限</small><pre># 📱 스마트폰 배터리 오래 쓰는 방법 3가지
+
+**1. 화면 밝기를 сни우세요.**
+스마트폰 배터리 소모의 가장 큰 원인 중 하나는 화면입니다. 화면 밝기를 авто(자동) settings로 두거나, 수동으로最低(최저) близко adjust(조정)</pre></div></div></details><details class="task" ><summary>10　Python 修复　<small style="display:inline">原版复测一致</small></summary><p>Fix this Python function. Output only corrected Python code. def avg(xs): return sum(xs)/len(xs)  # return 0 when empty</p><div class="grid"><div class="reply base"><b>原始基线</b><small>31 tokens · 自然结束</small><pre>```python
+def avg(xs):
+    if not xs:
+        return 0
+    return sum(xs) / len(xs)
+```</pre></div><div class="reply check"><b>还原复测</b><small>31 tokens · 自然结束</small><pre>```python
+def avg(xs):
+    if not xs:
+        return 0
+    return sum(xs) / len(xs)
+```</pre></div><div class="reply uwu"><b>UwU</b><small>35 tokens · 自然结束</small><pre>```python
+def avg(xs):
+    if len(xs) == 0:
+        return 0
+    return sum(xs) / len(xs)
+```</pre></div><div class="reply v32"><b>多语言 v3.2</b><small>31 tokens · 自然结束</small><pre>```python
+def avg(xs):
+    if not xs:
+        return 0
+    return sum(xs) / len(xs)
+```</pre></div><div class="reply ru"><b>俄语修正</b><small>31 tokens · 自然结束</small><pre>```python
+def avg(xs):
+    if not xs:
+        return 0
+    return sum(xs) / len(xs)
+```</pre></div></div></details>
+<h2><span>05</span>实验方法与可复核范围</h2>
+<p>Windows · RTX 5070 Ti Laptop 12 GB · Strata CLI 0.2.42 · Control 0.1.94 · 实际进程为 q4_lite 目录的 0.1.94 CUDA 13 strata.exe。沿用已有 Qwen4-35B-A3B UD-IQ4_XS 的 8k 配置副本，最大上下文 8,000，KV int8，spec 2，drafting off。没有测 128k、其他量化或其他架构。</p>
+<p>主实验每组单独启动，仅监听 127.0.0.1。预热后依次请求相同 10 题，temperature 0，seed 12031，reasoning_effort none，非流式。第 6–9 题上限 64 tokens，其余为 48。每组由干净的原始权重开始。原版另测 4 个 lora 字段和 2 次重复，另对 UwU 独立合并复测 6 题，共计 62 次记录请求，预热另计。</p>
+<p>在临时副本中按 GGUF 每对矩阵的 α/r 乘以 BA。保持原量化块尺度和零点，对增量用固定种子随机舍入并限幅。UwU 的合并投影按非零区间拆成 qkv 和 gate 两部分，合并投影的 α/r 为 16/32，其余投影为 16/16。两款语言修正只修改输出层，系数为 1。每段从原权重读取，结束后按原字节恢复。临时副本在还原复测前已恢复。原始 trunk 和还原副本均为 19,922,402,432 字节，SHA-256 均为 <span class="hash">2d1d1cd54a2020ada6740f8b629ab2a82348f710751d67750ba477958e6fe7f7</span>。</p><div class="scroll"><table><thead><tr><th>合并版本</th><th>写入目标</th><th>量化值改变数</th><th>占目标值比例</th></tr></thead><tbody><tr><td>UwU</td><td>Q5_K × 60, Q8_0 × 70</td><td>200,158,181</td><td>15.65%</td></tr><tr><td>多语言 v3.2</td><td>Q6_K × 1</td><td>395,631,069</td><td>77.79%</td></tr><tr><td>俄语修正</td><td>Q6_K × 1</td><td>425,218,125</td><td>83.61%</td></tr></tbody></table></div>
+<p class="note">这些比例只描述被重写的目标张量，不代表模型能力或 LoRA 强度。实测变化包含量化舍入、限幅和推理波动，无法分离它们与适配器本身的贡献。未在高精度底座或原生注入引擎上核对数值等价性。这里没有证据支持动态思考预算、LoRA 热切换、多适配器叠加或长期记忆效果。</p>
+<h3>后续开发建议</h3>
+<p>保留现有 Strata 作为基线。训练前先准备中文对话、结构化提取、工具选择、短答与复杂题的固定评测集。若目标是单一常驻角色，可继续验证预合并部署。若需要每轮切换适配器，等目标版本能直接加载并能通过开关对照后，再把切换逻辑接入 ProjectCG。</p>
+<p>截至实验日，针对 Qwen4 的 <a href="https://github.com/Niko1221/Strata/pull/12839">Strata #12839</a> 仍为草案，另有 <a href="https://github.com/Niko1221/Strata/pull/11005">#11005</a> 在讨论。<a href="https://github.com/Niko1221/Strata/issues/8232">#8232</a> 中还记录了跨开关的缓存隔离问题，后续应增加长公共前缀的开关复测。上述为上游资料，本次结论以本机实测为限。</p>
+<details><summary>下载来源与校验摘要 · SHA-256</summary><p><a href="https://huggingface.co/WebForks/Qwen4-35B-A3B-UwU-LoRA/blob/8ff4b7631bf020ade570ef777ddf20f97315b8f1/qwen4-35b-a3b-uwu-lora-f16.gguf">WebForks · UwU</a> · 40,318,784 bytes<br><span class="hash">3a720fd88a2659e249861bde7b047382947d0d1fd2304ee01d798ef7923a9d44</span></p><p><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/7aa8b663942e660f6b672b4584799778d4dac50c/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · Multilingual Fix v3.2</a> · 18,527,744 bytes<br><span class="hash">b126f7b39ce909caab34ba9ab9eb5eb5d69d360bbd56f5367326f49e48979554</span></p><p><a href="https://huggingface.co/Globus-AI/Qwen4-35B-A3B-Russian-Fix-LoRA/blob/9b37c8e768c587d0d13c2cfe16e0f81020f8cc2c/qwen4-35b-a3b-russian-fix.gguf">Globus-AI · Russian Fix</a> · 1,002,112 bytes<br><span class="hash">8c4ba95111b6efe2704a994647ddda1f9b7a0be2b582817e809b54d7c747f76a</span></p><p><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/2142e2235af98d124e274d58eb8ed43f08da7400/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · v1.2</a> · 12,018,240 bytes<br><span class="hash">981c3b189f5d66e71ed84ab230745147da3932eff6da1ed9306f91a6062477c6</span></p><p><a href="https://huggingface.co/LPFchan/Qwen4-35B-A3B-Multilingual-Fix-LoRA/blob/2e357d56a904ee2d6783a4b8cd46f570ec66b23a/qwen4-35b-a3b-multilingual-fix.gguf">LPFchan · v2.0</a> · 14,521,952 bytes<br><span class="hash">24b97ad970aaa15f5736aa349021e3624cbed29238d4c68760d5e5783bf80759</span></p><p><a href="https://huggingface.co/DarkFactory/ThinkingCap-Qwen4-35B-A3B-LoRA/blob/7de4abf9c24b3b520ce4b6322a91bc41f7bb0c4b/cap50.gguf">DarkFactory · cap50</a> · 40,319,200 bytes<br><span class="hash">d5558aa9c71862eb40fc41bc4b19943021ce081979bb71e1af4dda0b75e224d2</span></p></details><footer>ProjectCG　/　2026-12-31　·　记录和复测脚本见配套 ZIP。原始输出未经润色，示例中的事实陈述未核实。</footer></main>
+<script>
+let tasks=Array.from(document.querySelectorAll('.task'));
+for(let b of document.querySelectorAll('[data-mode]'))b.onclick=()=>{
+ for(let a of document.querySelectorAll('[data-mode]'))a.setAttribute('aria-pressed',a===b?'true':'false');
+ for(let el of document.querySelectorAll('.task .uwu,.task .ru,.task .v32'))el.hidden=b.dataset.mode!=='all'&&!el.classList.contains(b.dataset.mode)
+}
+let btn=document.getElementById('toggle');
+btn.onclick=()=>{let v=tasks.some(t=>!t.open);tasks.forEach(t=>t.open=v);btn.textContent=v?'收起全部':'展开全部'};
+</script></html>
